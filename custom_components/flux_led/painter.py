@@ -77,7 +77,7 @@ async def _ws_get(
 ) -> None:
     """Return the light count, the saved designs and the current drawing."""
     extended = _light(hass, connection, msg).extended
-    current = extended.current
+    current = extended.known
     connection.send_result(
         msg["id"],
         {
@@ -87,6 +87,7 @@ async def _ws_get(
                 name: design.as_dict() for name, design in extended.designs.items()
             },
             "current": current.as_dict() if isinstance(current, Drawing) else None,
+            "unknown": extended.shows_drawing and not current,
         },
     )
 

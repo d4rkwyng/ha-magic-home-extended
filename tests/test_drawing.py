@@ -1,5 +1,6 @@
 """Tests for setting lights one by one, against the simulated controller."""
 
+import asyncio
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from custom_components.flux_led.drawing import (
     light_colors,
     light_ranges,
 )
+from custom_components.flux_led.lib.aio import AIOWifiLedBulb
 
 from .test_extended import (  # noqa: F401
     LIGHT,
@@ -111,6 +113,41 @@ async def test_keep_others_from_app(
 
 
 @pytest.mark.usefixtures("light")
+async def test_stale_color_is_not_shown(
+    hass: HomeAssistant, controller: FakeController
+) -> None:
+    """The state keeps the last plain color. It says nothing about the lights."""
+    # Read from a real controller while the app showed its editor for single lights
+    frame = "ea810100 6e0c2366 0164f078 6432ff00 05009dff ffffff01 000003"
+    controller.on = True
+    controller.protocol.data_received(bytes.fromhex(frame))
+    state = _attributes(hass)
+    assert state["effect"] == "Individual lights"
+    assert state["color_mode"] == "onoff"
+    assert state["rgb_color"] is None
+    assert state["brightness"] is None
+
+    # An effect from the app
+    controller.mode, controller.hsv = 0x0F, bytes((0x78, 100, 50))
+    controller.protocol.data_received(controller.state())
+    state = _attributes(hass)
+    assert state["effect"] == "Collision"
+    assert state["rgb_color"] is None
+    assert state["brightness"] is None
+
+    # Something new is not dimmed by the old value
+    await _on(hass, effect="Christmas")
+    state = _attributes(hass)
+    assert state["color_mode"] == "brightness"
+    assert state["rgb_color"] is None
+    assert state["brightness"] == 255
+    await _on(hass, rgb_color=[255, 0, 0], brightness=128)
+    state = _attributes(hass)
+    assert state["color_mode"] == "rgb"
+    assert state["rgb_color"] == (255, 0, 0)
+
+
+@pytest.mark.usefixtures("light")
 async def test_keep_others_needs_a_drawing(
     hass: HomeAssistant, controller: FakeController
 ) -> None:
@@ -162,17 +199,97 @@ async def test_blink_and_effect(
 
 
 @pytest.mark.usefixtures("light")
-async def test_reported_as_static_fill(
+async def test_static_fill_is_not_a_drawing(
     hass: HomeAssistant, controller: FakeController
 ) -> None:
-    """A device may report the mode as the effect with the same number."""
-    await _on(hass, effect="Christmas")
+    """The effect Static Fill has the number of the mode for single lights."""
+    await _on(hass)
+    assert _attributes(hass)["effect"] == "Static Fill"
     controller.drawing_reply = (0x25, 0x66)
-    await _set(hass, {"lights": 1, "colors": "red"})
-    assert _attributes(hass)["effect"] == "Individual lights"
-    await _on(hass, brightness=128)
-    assert controller.leds[0] == (0, 100, 50)
-    assert controller.inits == 1
+    with pytest.raises(HomeAssistantError, match="did not switch"):
+        await _set(hass, {"lights": 1, "colors": "red"})
+    assert _attributes(hass)["effect"] == "Static Fill"
+
+
+@pytest.mark.usefixtures("light")
+async def test_changes_at_the_same_time(
+    hass: HomeAssistant, controller: FakeController
+) -> None:
+    """A change that has to wait builds on what was sent before it."""
+    await _set(hass, {"lights": "all", "colors": "red"})
+    await asyncio.gather(
+        _set(hass, {"lights": 1, "colors": "blue"}, keep_others=True),
+        _set(hass, {"lights": 2, "colors": "lime"}, keep_others=True),
+    )
+    assert controller.leds[:3] == [BLUE, GREEN, RED]
+
+    # The color wins, and the later dimming applies to it
+    sent = len(controller.paints)
+    await asyncio.gather(
+        _set(hass, {"lights": 3, "colors": "blue"}),
+        _on(hass, rgb_color=[0, 255, 0], brightness=255),
+        _on(hass, brightness=128),
+    )
+    assert len(controller.paints) == sent + 2
+    assert controller.preset == 0x25
+    assert controller.hsv == bytes((60, 100, 50))
+    assert _attributes(hass)["effect"] is None
+
+
+@pytest.mark.usefixtures("light")
+async def test_old_drawing_is_forgotten(
+    hass: HomeAssistant, controller: FakeController
+) -> None:
+    """A drawing from the app is not taken for the one sent before it."""
+    for between in ("color", "effect from the app"):
+        await _set(hass, {"lights": "all", "colors": "red"})
+        if between == "color":
+            await _on(hass, rgb_color=[0, 0, 255])
+        else:
+            controller.preset, controller.mode = 0x25, 0x0F
+            controller.protocol.data_received(controller.state())
+        controller.preset, controller.mode = 0x66, 1
+        controller.leds = [GREEN] * 157
+        controller.protocol.data_received(controller.state())
+        assert _attributes(hass)["effect"] == "Individual lights"
+        with pytest.raises(HomeAssistantError, match="colors are not known"):
+            await _on(hass, brightness=50)
+        await _set(hass, {"lights": 1, "colors": "blue"}, keep_others=True)
+        assert controller.leds[:2] == [BLUE, GREEN]
+
+
+@pytest.mark.usefixtures("light")
+async def test_interrupted(hass: HomeAssistant, controller: FakeController) -> None:
+    """A drawing that was not confirmed is not taken for what is shown."""
+    await _set(hass, {"lights": "all", "colors": "red"})
+    controller.quiet = True
+    with pytest.raises(HomeAssistantError, match="did not answer"):
+        await _set(hass, {"lights": "all", "colors": "blue"})
+    controller.quiet = False
+    with pytest.raises(HomeAssistantError, match="colors are not known"):
+        await _on(hass, brightness=50)
+
+    await _set(hass, {"lights": "all", "colors": "red"})
+    with (
+        patch.object(AIOWifiLedBulb, "async_set_scribble", side_effect=OSError),
+        pytest.raises(OSError),
+    ):
+        await _set(hass, {"lights": "all", "colors": "blue"})
+    with pytest.raises(HomeAssistantError, match="colors are not known"):
+        await _on(hass, brightness=50)
+
+
+@pytest.mark.usefixtures("light")
+async def test_does_not_turn_on(
+    hass: HomeAssistant, controller: FakeController
+) -> None:
+    """Lights that stay dark are not reported as set."""
+    with (
+        patch.object(AIOWifiLedBulb, "async_turn_on", return_value=False),
+        pytest.raises(HomeAssistantError, match="did not turn on"),
+    ):
+        await _set(hass, {"lights": 1, "colors": "red"})
+    assert not controller.paints
 
 
 @pytest.mark.usefixtures("light")
@@ -270,6 +387,7 @@ async def test_designs(
     assert result["count"] == 157
     assert result["designs"] == {}
     assert result["current"] is None
+    assert result["unknown"] is False
 
     design = {"lights": [[255, 0, 0], None, [0, 0, 255, "slow", 50]]}
     assert (await _send("save", name=" Party ", design=design))["success"]
@@ -291,6 +409,29 @@ async def test_designs(
     assert result["designs"]["Party"]["lights"] == design["lights"]
     assert _attributes(hass)["effect_list"][0] == "Party"
 
+    # Two browsers at the same time
+    for name in ("One", "Two"):
+        await client.send_json_auto_id(
+            {
+                "type": "flux_led/painter/save",
+                "entity_id": LIGHT,
+                "name": name,
+                "design": design,
+            }
+        )
+    for _ in range(2):
+        assert (await client.receive_json())["success"]
+    assert _attributes(hass)["effect_list"][:3] == ["Party", "One", "Two"]
+
+    # The colors of the other lights are not known, so there is nothing to edit
+    controller.preset, controller.mode = 0x66, 1
+    controller.on = True
+    controller.protocol.data_received(controller.state())
+    await _set(hass, {"lights": 3, "colors": "red"}, keep_others=True)
+    result = (await _send("get"))["result"]
+    assert result["current"] is None
+    assert result["unknown"] is True
+
     assert (await _send("delete", name="Party"))["success"]
     assert "Party" not in _attributes(hass)["effect_list"]
     assert not (await _send("delete", name="Party"))["success"]
@@ -300,6 +441,30 @@ async def test_designs(
     await hass.config_entries.async_remove(light.entry_id)
     await hass.async_block_till_done()
     assert key not in hass_storage
+
+
+async def test_damaged_design(
+    hass: HomeAssistant,
+    controller: FakeController,
+    light: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A design that can't be read is skipped and does not stop the light."""
+    key = f"{DOMAIN}.designs.{light.entry_id}"
+    good = {"lights": [[255, 0, 0]]}
+    for designs in ({"Bad": {"lights": [[1]]}, "Worse": 5, "Good": good}, None):
+        hass_storage[key] = {
+            "version": 1,
+            "minor_version": 1,
+            "key": key,
+            "data": {"designs": designs},
+        }
+        await hass.config_entries.async_reload(light.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.get(LIGHT).state == "off"
+        effects = _attributes(hass)["effect_list"]
+        assert (effects[0] == "Good") is bool(designs)
+        assert "Bad" not in effects
 
 
 @pytest.mark.usefixtures("light")
@@ -355,6 +520,13 @@ def test_colors() -> None:
 
 def test_stored_drawing() -> None:
     """Bad stored lights are refused."""
-    for bad in ([1, 2], [1, 2, 3, "slow"], [1, 2, 3, "no", 5], "red"):
+    for bad in (
+        [1, 2],
+        [1, 2, 3, "slow"],
+        [1, 2, 3, "no", 5],
+        [1, 2, 3, [], 5],
+        [0, 0, 0, 9],
+        "red",
+    ):
         with pytest.raises(probatio.Invalid):
             DRAWING_SCHEMA({"lights": [bad]})

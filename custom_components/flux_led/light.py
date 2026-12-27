@@ -136,8 +136,12 @@ class FluxLight(
     @override
     def brightness(self) -> int:
         """Return the brightness of this light between 0..255."""
-        if self.extended and (current := self.extended.current):
-            return current.brightness
+        if self.extended:
+            if known := self.extended.known:
+                return known.brightness
+            if self.extended.effect:
+                # The device reports the brightness of the last plain color
+                return 255
         return self._device.brightness
 
     @property
@@ -168,6 +172,9 @@ class FluxLight(
     @override
     def color_mode(self) -> ColorMode:
         """Return the color mode of the light."""
+        if self.extended and self.extended.effect:
+            # The device reports the last plain color, which is not shown now
+            return ColorMode.BRIGHTNESS if self.extended.known else ColorMode.ONOFF
         return _flux_color_mode_to_hass(
             self._device.color_mode, self._device.color_modes
         )
@@ -199,9 +206,17 @@ class FluxLight(
                 return
 
         if MODE_ATTRS.intersection(kwargs):
+            if self.extended and kwargs.get(ATTR_EFFECT, EFFECT_RANDOM) in (
+                None,
+                EFFECT_RANDOM,
+            ):
+                await self.extended.async_send_color(
+                    lambda: self._async_set_mode(**kwargs)
+                )
+                return
             await self._async_set_mode(**kwargs)
             return
-        if self.extended and self.extended.effect and ATTR_BRIGHTNESS in kwargs:
+        if self.extended:
             await self.extended.async_set_brightness(self._async_brightness(**kwargs))
             return
         await self._device.async_set_brightness(self._async_brightness(**kwargs))

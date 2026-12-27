@@ -1,5 +1,5 @@
 diff --git a/flux_led/aiodevice.py b/flux_led/aiodevice.py
-index 6556e50..b8992be 100644
+index 6556e50..b4504f8 100644
 --- a/flux_led/aiodevice.py
 +++ b/flux_led/aiodevice.py
 @@ -19,6 +19,7 @@ from .base_device import (
@@ -65,7 +65,7 @@ index 6556e50..b8992be 100644
          Only supported on devices using the extended protocol (e.g., 0xB6).
          """
          if not self.supports_scribble:
-@@ -519,6 +538,28 @@ class AIOWifiLedBulb(LEDENETDevice):
+@@ -519,6 +538,31 @@ class AIOWifiLedBulb(LEDENETDevice):
          for msg in paint_msgs:
              await self._async_send_msg(msg)
  
@@ -83,6 +83,9 @@ index 6556e50..b8992be 100644
 +                await future
 +        except asyncio.TimeoutError:
 +            return None
++        finally:
++            if future in self._state_futures:
++                self._state_futures.remove(future)
 +        # Depending on the protocol probe, the reply is filed under either name
 +        assert self._last_state_reply is not None
 +        return self._last_state_reply
@@ -94,7 +97,7 @@ index 6556e50..b8992be 100644
      async def async_set_effect(
          self, effect: str, speed: int, brightness: int = 100
      ) -> None:
-@@ -834,10 +875,12 @@ class AIOWifiLedBulb(LEDENETDevice):
+@@ -834,10 +878,12 @@ class AIOWifiLedBulb(LEDENETDevice):
  
          if self._protocol.is_valid_state_response(msg):
              self._last_message["state"] = msg
@@ -234,10 +237,10 @@ index be87ab5..f0209cb 100755
              return self._construct_static_fill_levels(
                  red, green, blue, warm_white, cool_white
 diff --git a/tests/test_aio.py b/tests/test_aio.py
-index fb55fe0..8f7884c 100644
+index fb55fe0..8dec7fc 100644
 --- a/tests/test_aio.py
 +++ b/tests/test_aio.py
-@@ -6398,3 +6398,81 @@ async def test_named_effect_extended_custom_unmapped_mode(mock_aio_protocol, cap
+@@ -6398,3 +6398,82 @@ async def test_named_effect_extended_custom_unmapped_mode(mock_aio_protocol, cap
      with caplog.at_level(logging.DEBUG, logger="flux_led.base_device"):
          assert light.effect == "unknown (0x30)"
      assert "Unmapped extended custom effect mode" in caplog.text
@@ -319,3 +322,4 @@ index fb55fe0..8f7884c 100644
 +    light._aio_protocol.data_received(reply)
 +    assert await task == reply
 +    assert await light.async_request_extended_state(0.01) is None
++    assert not light._state_futures

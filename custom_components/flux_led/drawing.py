@@ -237,17 +237,15 @@ def _stored_light(value: Any) -> list[Any] | None:
     if value is None:
         return None
     if isinstance(value, list) and _is_rgb(value[:3]):
-        if not any(value[:3]):
-            return None
-        if len(value) == 3:
-            return value
-        if (
-            len(value) == 5
-            and value[3] in BLINK_MODES
-            and type(value[4]) is int
-            and 0 <= value[4] <= 100
+        blink = value[3:]
+        if not blink or (
+            len(blink) == 2
+            and isinstance(blink[0], str)
+            and blink[0] in BLINK_MODES
+            and type(blink[1]) is int
+            and 0 <= blink[1] <= 100
         ):
-            return value
+            return value if any(value[:3]) else None
     raise probatio.Invalid(f"not a light: {value}")
 
 

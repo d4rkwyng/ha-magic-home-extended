@@ -552,6 +552,9 @@ class AIOWifiLedBulb(LEDENETDevice):
                 await future
         except asyncio.TimeoutError:
             return None
+        finally:
+            if future in self._state_futures:
+                self._state_futures.remove(future)
         # Depending on the protocol probe, the reply is filed under either name
         assert self._last_state_reply is not None
         return self._last_state_reply

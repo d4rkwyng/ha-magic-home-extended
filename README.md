@@ -30,7 +30,7 @@ data:
 ### Card
 Edit a dashboard, choose **Add card**, and look for **Magic Home painter**. There is no resource to add. If it is missing after an update, reload the page or restart the app.
 
-Tap or drag to paint. Nothing is sent until you press **Send to lights**. **Repeat pattern** repeats the lights from 1 to the last lit one along the string. Tap a saved design to show it. In YAML:
+Tap or drag to paint. On a touch screen, start a drag sideways; up and down scrolls the page. Nothing is sent until you press **Send to lights**. **Repeat pattern** repeats the lights from 1 to the last lit one along the string. Tap a saved design to show it. In YAML:
 
 ```yaml
 type: custom:magic-home-painter
@@ -62,7 +62,7 @@ data:
 
 ## Limits
 - The controller reports which effect is running, but not its colors. For an effect started in the vendor app, Home Assistant shows its name but can't change its speed or brightness. Select the effect again in Home Assistant first. The same applies after a restart.
-- The same goes for a drawing made in the vendor app: `keep_others` works on it, but not speed or brightness. If you replace a drawing from Home Assistant with one from the app, Home Assistant can't tell, and a change of brightness brings the old one back.
+- The same goes for a drawing made in the vendor app: `keep_others` works on it, but not speed or brightness, and the card can't show it. If you replace a drawing from Home Assistant with one from the app, Home Assistant can't tell, and a change of brightness brings the old one back.
 - A color sent while the light is off turns it on first, so the old color or effect may show briefly.
 - `flux_led.set_custom_effect` is refused on these controllers. Use `set_extended_effect`.
 

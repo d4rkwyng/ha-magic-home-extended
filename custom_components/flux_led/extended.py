@@ -8,11 +8,14 @@ brightness change can send the same colors again.
 """
 
 import asyncio
-from collections.abc import Sequence
+import logging
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
-from homeassistant.core import HomeAssistant
+import probatio
+
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
@@ -21,6 +24,7 @@ from .const import DOMAIN, SIGNAL_STATE_UPDATED
 from .drawing import (
     DRAWING_DEFAULTS,
     DRAWING_EFFECTS,
+    DRAWING_SCHEMA,
     INDIVIDUAL_LIGHTS,
     MAX_COMMANDS,
     OFF,
@@ -34,13 +38,14 @@ from .lib.pattern import (
     EXTENDED_CUSTOM_EFFECT_NAME_ID,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 type RGB = tuple[int, int, int]
 
 STORAGE_VERSION: Final = 1
-# What byte 7 of the state says while the lights are set one by one
+# What byte 7 of the state says while the lights are set one by one. After 0x25
+# in byte 7, the same number in byte 8 is the effect Static Fill
 _DRAWING_MODE: Final = 0x66
-# The same number as an effect id (Static Fill), after 0x25 in byte 7
-_EFFECT_MODE: Final = 0x25
 _CONFIRM_DELAYS: Final = (0.3, 0.7, 1.5)
 _REPLY_TIMEOUT: Final = 3
 
@@ -97,18 +102,20 @@ class ExtendedEffects:
         self._hass = hass
         self._device = device
         self._last: ExtendedEffect | Drawing | None = None
-        self._confirmed: tuple[int, int] | None = None
+        # What to send depends on what is shown, so both are done under the lock
         self._lock = asyncio.Lock()
+        self._store_lock = asyncio.Lock()
         self._store = design_store(hass, entry_id)
         self.designs: dict[str, Drawing] = {}
 
     async def async_load(self) -> None:
-        """Load the saved designs."""
-        if data := await self._store.async_load():
-            self.designs = {
-                name: Drawing.from_dict(name, design)
-                for name, design in data["designs"].items()
-            }
+        """Load the saved designs. One that can't be read is left out."""
+        data = await self._store.async_load()
+        for name, design in ((data or {}).get("designs") or {}).items():
+            try:
+                self.designs[name] = Drawing.from_dict(name, DRAWING_SCHEMA(design))
+            except probatio.Invalid as err:
+                _LOGGER.warning("Could not read the saved design %s: %s", name, err)
 
     @property
     def effect_list(self) -> list[str]:
@@ -123,16 +130,16 @@ class ExtendedEffects:
     @property
     def shows_drawing(self) -> bool:
         """Return if the device says that its lights are set one by one."""
-        report = self._report
-        return report[0] == _DRAWING_MODE or (
-            isinstance(self._last, Drawing) and report == self._confirmed
-        )
+        return self._device.raw_state.preset_pattern == _DRAWING_MODE
 
-    @property
-    def _report(self) -> tuple[int, int]:
-        """Return the mode and the effect id that the device reported."""
-        state = self._device.raw_state
-        return (state.preset_pattern, state.mode)
+    @callback
+    def async_state_changed(self) -> None:
+        """Forget a drawing once the device shows something else.
+
+        Otherwise a later drawing from the app would be taken for it.
+        """
+        if isinstance(self._last, Drawing) and not self.shows_drawing:
+            self._last = None
 
     @property
     def current(self) -> ExtendedEffect | Drawing | None:
@@ -146,6 +153,14 @@ class ExtendedEffects:
         ):
             return last
         return None
+
+    @property
+    def known(self) -> ExtendedEffect | Drawing | None:
+        """Return what is shown now if all of its colors are known."""
+        current = self.current
+        if isinstance(current, Drawing) and not current.complete:
+            return None
+        return current
 
     @property
     def effect(self) -> str | None:
@@ -163,18 +178,20 @@ class ExtendedEffects:
 
     async def async_start_named(self, name: str, brightness: int) -> None:
         """Start a design, a preset, or a device effect with rainbow colors."""
-        effect: ExtendedEffect | Drawing | None
-        if not (effect := self.designs.get(name) or PRESETS.get(name)):
-            current = self.current
-            if current and current.name == name:
-                effect = current
-            elif name in EXTENDED_CUSTOM_EFFECT_NAME_ID:
+
+        def _effect() -> ExtendedEffect | Drawing:
+            effect = self.designs.get(name) or PRESETS.get(name)
+            if not effect and (known := self.known) and known.name == name:
+                effect = known
+            if not effect and name in EXTENDED_CUSTOM_EFFECT_NAME_ID:
                 effect = ExtendedEffect(
                     name, name, tuple(DEFAULT_EXTENDED_CUSTOM_EFFECT_COLORS)
                 )
-            else:
+            if not effect:
                 raise ServiceValidationError(f"Unknown effect: {name}")
-        await self.async_start(replace(effect, brightness=brightness))
+            return replace(effect, brightness=brightness)
+
+        await self._async_start(_effect)
 
     async def async_start_custom(
         self,
@@ -187,26 +204,36 @@ class ExtendedEffects:
         brightness: int,
     ) -> None:
         """Start an effect of the device with the given colors."""
-        await self.async_start(
-            ExtendedEffect(
-                name=pattern,
-                pattern=pattern,
-                colors=tuple(colors),
-                speed=speed,
-                density=density,
-                direction=DIRECTIONS[direction],
-                option=option,
-                brightness=brightness,
-            )
+        effect = ExtendedEffect(
+            name=pattern,
+            pattern=pattern,
+            colors=tuple(colors),
+            speed=speed,
+            density=density,
+            direction=DIRECTIONS[direction],
+            option=option,
+            brightness=brightness,
         )
+        await self._async_start(lambda: effect)
 
     async def async_set_speed(self, speed: int) -> None:
         """Change the speed and keep the colors."""
-        await self.async_start(replace(self._require_current(), speed=speed))
+        await self._async_start(lambda: replace(self._require_known(), speed=speed))
 
     async def async_set_brightness(self, brightness: int) -> None:
         """Change the brightness and keep the colors."""
-        await self.async_start(replace(self._require_current(), brightness=brightness))
+        await self._async_start(
+            lambda: (
+                replace(self._require_known(), brightness=brightness)
+                if self.effect
+                else None
+            ),
+            lambda: self._device.async_set_brightness(brightness),
+        )
+
+    async def async_send_color(self, send: Callable[[], Awaitable[None]]) -> None:
+        """Send something that ends the effect or drawing, such as a color."""
+        await self._async_start(lambda: None, send)
 
     async def async_set_lights(
         self,
@@ -216,6 +243,18 @@ class ExtendedEffects:
         settings: dict[str, Any],
     ) -> None:
         """Set lights one by one. Settings left out keep their value."""
+        await self._async_start(
+            lambda: self._painted(items, keep_others, brightness, settings)
+        )
+
+    def _painted(
+        self,
+        items: Sequence[dict[str, Any]],
+        keep_others: bool,
+        brightness: int,
+        settings: dict[str, Any],
+    ) -> Drawing:
+        """Return the drawing for the items of the set_lights action."""
         count = self._require_light_count()
         current = self.current
         lights: Sequence[Any] = [OFF] * count
@@ -234,12 +273,10 @@ class ExtendedEffects:
             if current
             else DRAWING_DEFAULTS
         )
-        await self.async_start(
-            Drawing(
-                lights=paint(lights, items),
-                brightness=brightness,
-                **{**base, **settings},
-            )
+        return Drawing(
+            lights=paint(lights, items),
+            brightness=brightness,
+            **{**base, **settings},
         )
 
     async def async_save_design(self, name: str, data: dict[str, Any]) -> None:
@@ -248,13 +285,17 @@ class ExtendedEffects:
             raise ServiceValidationError(f"{name} is the name of an effect")
         design = Drawing.from_dict(name, data)
         _check_commands(design)
-        await self._async_store({**self.designs, name: design})
+        async with self._store_lock:
+            await self._async_store({**self.designs, name: design})
 
     async def async_delete_design(self, name: str) -> None:
         """Delete a design."""
-        if name not in self.designs:
-            raise ServiceValidationError(f"There is no design named {name}")
-        await self._async_store({k: v for k, v in self.designs.items() if k != name})
+        async with self._store_lock:
+            if name not in self.designs:
+                raise ServiceValidationError(f"There is no design named {name}")
+            await self._async_store(
+                {k: v for k, v in self.designs.items() if k != name}
+            )
 
     async def _async_store(self, designs: dict[str, Drawing]) -> None:
         """Write the designs, and use them once that worked."""
@@ -281,14 +322,26 @@ class ExtendedEffects:
             return count
         raise HomeAssistantError("The controller did not report how many lights it has")
 
-    async def async_start(self, effect: ExtendedEffect | Drawing) -> None:
-        """Send an effect or a drawing to the device."""
+    async def _async_start(
+        self,
+        get_effect: Callable[[], ExtendedEffect | Drawing | None],
+        send_other: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        """Send an effect or a drawing, or something else if there is none.
+
+        The effect is worked out once earlier changes are done, because they
+        change what is shown.
+        """
         async with self._lock:
             try:
+                effect = get_effect()
                 if isinstance(effect, Drawing):
                     await self._async_draw(effect)
-                else:
+                elif effect:
                     await self._async_start_effect(effect)
+                elif send_other:
+                    self._last = None
+                    await send_other()
             finally:
                 self._update_entities()
 
@@ -299,10 +352,12 @@ class ExtendedEffects:
         """
         drawing = replace(drawing, lights=drawing.fit(self._require_light_count()))
         _check_commands(drawing)
-        before, last = self._report, self._last
+        await self._async_ensure_on()
         enter_mode = not self.shows_drawing
-        if not self._device.is_on:
-            await self._device.async_turn_on()
+        if not enter_mode:
+            # From here on, some of the lights may have changed. An effect needs
+            # no such care: its mode is compared before it is used
+            self._last = None
         await self._device.async_set_scribble(
             drawing.leds(),
             effect=DRAWING_EFFECTS[drawing.effect],
@@ -311,40 +366,33 @@ class ExtendedEffects:
             speed=drawing.speed,
             enter_mode=enter_mode,
         )
-        # Until the device confirms it, it is not known what it shows
-        self._last = None if enter_mode else drawing
-        report = None
+        state = None
         for delay in _CONFIRM_DELAYS:
             await asyncio.sleep(delay)
-            if not (
-                state := await self._device.async_request_extended_state(_REPLY_TIMEOUT)
-            ):
-                continue
-            report = (state[7], state[8] if state[7] == _EFFECT_MODE else 0)
-            if report[0] == _DRAWING_MODE or (
-                report == (_EFFECT_MODE, _DRAWING_MODE)
-                and (not enter_mode or report != before)
-            ):
-                self._device.set_reported_mode(*report)
-                self._confirmed = report
+            reply = await self._device.async_request_extended_state(_REPLY_TIMEOUT)
+            state = reply or state
+            if reply and reply[7] == _DRAWING_MODE:
+                self._device.set_reported_mode(reply[7], reply[8])
                 self._last = drawing
                 return
-        # An effect may still be running. Its mode is compared before it is used
-        self._last = last if enter_mode else None
-        if report is None:
+        if state is None:
             raise HomeAssistantError(
                 "The controller did not answer after the lights were sent"
             )
         raise HomeAssistantError(
             "The controller did not switch to individual lights, so it may not show"
-            f" them (it reports mode {report[0]:#04x}, effect {report[1]:#04x})."
+            f" them (it reports mode {state[7]:#04x}, effect {state[8]:#04x})."
             " Colors and effects still work"
         )
 
+    async def _async_ensure_on(self) -> None:
+        """Turn the lights on, or fail."""
+        if not self._device.is_on and not await self._device.async_turn_on():
+            raise HomeAssistantError("The lights did not turn on")
+
     async def _async_start_effect(self, effect: ExtendedEffect) -> None:
         """Send an effect to the device."""
-        if not self._device.is_on:
-            await self._device.async_turn_on()
+        await self._async_ensure_on()
         await self._device.async_set_extended_custom_effect(
             EXTENDED_CUSTOM_EFFECT_NAME_ID[effect.pattern],
             [scale(color, effect.brightness) for color in effect.colors],
@@ -355,11 +403,10 @@ class ExtendedEffects:
         )
         self._last = effect
 
-    def _require_current(self) -> ExtendedEffect | Drawing:
+    def _require_known(self) -> ExtendedEffect | Drawing:
         """Return what is shown now, or fail if its colors are not known."""
-        current = self.current
-        if current and (not isinstance(current, Drawing) or current.complete):
-            return current
+        if known := self.known:
+            return known
         raise HomeAssistantError(
             "This was not started from Home Assistant, so its colors are not known."
             " Select the effect or design again first"

@@ -3,6 +3,7 @@
 const PER_ROW = 10;
 const MAX_COLORS = 32;
 const MAX_UNDO = 50;
+const RETRY_MS = 5000;
 const PALETTE = [
   ["Red", "#ff0000"],
   ["Green", "#00ff00"],
@@ -74,7 +75,8 @@ const STYLE = `
   }
   .lights { --d: 7cqw; --line: var(--divider-color); padding: 0 7cqw; }
   .row { display: grid; grid-template-columns: repeat(${PER_ROW}, 1fr); position: relative; }
-  .cell { display: grid; justify-items: center; position: relative; touch-action: none; }
+  /* A finger that starts sideways paints. Up and down scrolls the page. */
+  .cell { display: grid; justify-items: center; position: relative; touch-action: pan-y; }
   .cell.joined::before {
     content: ""; position: absolute; top: calc(var(--d) / 2 - 1px); height: 2px;
     width: 100%; background: var(--line);
@@ -91,7 +93,7 @@ const STYLE = `
     width: var(--d); height: var(--d); min-height: 0; padding: 0; border-radius: 50%;
     border: 1px solid var(--secondary-text-color); position: relative; z-index: 1;
     /* Dark in every theme, so that off never looks like white */
-    background: #48484f; touch-action: none;
+    background: #48484f; touch-action: pan-y;
   }
   .number {
     height: 16px; line-height: 16px; font-size: 11px; color: var(--secondary-text-color);
@@ -156,8 +158,32 @@ class MagicHomePainter extends HTMLElement {
     if (!config.entity) throw new Error("Choose a light");
     const changed = this._config && this._config.entity !== config.entity;
     this._config = config;
-    if (changed) this._loaded = undefined;
+    if (changed) {
+      this._loaded = undefined;
+      this._showProblem("Loading…");
+    }
     if (this._hass) this.hass = this._hass;
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._retry);
+  }
+
+  connectedCallback() {
+    if (this._failed) this._reload();
+  }
+
+  _reload() {
+    this._loaded = undefined;
+    if (this._hass) this.hass = this._hass;
+  }
+
+  /* Show why there is nothing to paint on, and try again later. */
+  _fail(text) {
+    this._showProblem(text);
+    this._failed = true;
+    clearTimeout(this._retry);
+    if (this.isConnected) this._retry = setTimeout(() => this._reload(), RETRY_MS);
   }
 
   set hass(hass) {
@@ -186,16 +212,18 @@ class MagicHomePainter extends HTMLElement {
 
   async _load() {
     const entity = this._config.entity;
+    clearTimeout(this._retry);
+    this._failed = false;
     let data;
     try {
       data = await this._ws("get");
     } catch (err) {
-      if (entity === this._config.entity) this._showProblem(this._text(err));
+      if (entity === this._config.entity) this._fail(this._text(err));
       return;
     }
     if (entity !== this._config.entity) return;
     if (!data.count) {
-      this._showProblem("The controller did not report how many lights it has.");
+      this._fail("The controller did not report how many lights it has.");
       return;
     }
     this._designs = data.designs;
@@ -209,9 +237,12 @@ class MagicHomePainter extends HTMLElement {
     this._undo = [];
     this._redo = [];
     this._name = "";
-    const start = this._readDraft() || data.current;
-    this._use(start || { lights: [] });
+    const draft = this._readDraft();
+    this._use(draft || data.current || { lights: [] });
     this._build();
+    if (data.unknown && !draft) {
+      this._say("The lights show a drawing that was not made here, so its colors are not known. Send to lights replaces all of it.");
+    }
   }
 
   _ws(command, extra = {}) {
@@ -262,6 +293,7 @@ class MagicHomePainter extends HTMLElement {
   /* Page */
 
   _showProblem(text) {
+    if (this._stroke) this._strokeStop();
     this._grid = undefined;
     this.shadowRoot.replaceChildren(
       el("style", { textContent: STYLE }),
@@ -401,7 +433,7 @@ class MagicHomePainter extends HTMLElement {
     }
     lights.addEventListener("pointerdown", (ev) => this._strokeStart(ev));
     lights.addEventListener("pointermove", (ev) => this._strokeMove(ev));
-    for (const end of ["pointerup", "pointercancel"]) {
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
       lights.addEventListener(end, (ev) => this._strokeEnd(ev));
     }
     // Keyboard and screen readers click without a pointer
@@ -548,6 +580,12 @@ class MagicHomePainter extends HTMLElement {
 
   _strokeEnd(ev) {
     if (!this._stroke || this._stroke.id !== ev.pointerId) return;
+    // The finger turned out to scroll the page, so it did not mean to paint
+    if (ev.type === "pointercancel") this._lights = this._stroke.before.lights;
+    this._strokeStop();
+  }
+
+  _strokeStop() {
     const { before } = this._stroke;
     this._stroke = undefined;
     this._finish(before);
@@ -578,17 +616,20 @@ class MagicHomePainter extends HTMLElement {
     ];
   }
 
+  /* Run one command at a time. The card may be rebuilt for another light meanwhile. */
   async _busy(text, action, done) {
     if (this._working) return false;
+    const { entity } = this._config;
+    const here = () => entity === this._config.entity;
     this._working = true;
     this._sendButton.disabled = true;
     this._say(text);
     try {
       await action();
-      this._say(done);
-      return true;
+      if (here()) this._say(typeof done === "function" ? done() : done);
+      return here();
     } catch (err) {
-      this._say(this._text(err), true);
+      if (here()) this._say(this._text(err), true);
       return false;
     } finally {
       this._working = false;
@@ -609,6 +650,7 @@ class MagicHomePainter extends HTMLElement {
 
   _send() {
     if (this._tooManyColors()) return;
+    const sent = this._snapshot();
     this._busy(
       "Sending…",
       () =>
@@ -627,26 +669,38 @@ class MagicHomePainter extends HTMLElement {
           undefined,
           false
         ),
-      "Sent. The controller switched to individual lights."
+      () =>
+        same(sent, this._snapshot())
+          ? "Sent. The controller switched to individual lights."
+          : "Sent. Your changes since then are not on the lights yet."
     );
   }
 
   _show(name) {
-    if (this._working) return;
-    this._edit(() => this._use(this._designs[name]));
-    this._name = name;
-    this._nameInput.value = name;
-    this._drawDesigns();
+    const entity = this._config.entity;
     this._busy(
       `Showing ${name}…`,
-      () =>
-        this._hass.callService(
+      async () => {
+        // It may have been changed in another browser
+        const { designs } = await this._ws("get");
+        if (entity !== this._config.entity) return;
+        this._designs = designs;
+        if (!designs[name]) {
+          this._drawDesigns();
+          throw new Error(`${name} was deleted.`);
+        }
+        this._edit(() => this._use(designs[name]));
+        this._name = name;
+        this._nameInput.value = name;
+        this._drawDesigns();
+        await this._hass.callService(
           "light",
           "turn_on",
-          { entity_id: this._config.entity, effect: name, brightness: this._bright },
+          { entity_id: entity, effect: name, brightness: this._bright },
           undefined,
           false
-        ),
+        );
+      },
       `Showing ${name}.`
     );
   }

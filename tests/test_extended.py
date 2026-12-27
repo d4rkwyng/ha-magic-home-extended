@@ -38,7 +38,7 @@ class FakeController(asyncio.Transport):
         self.colors: list[bytes] = []
         self.quiet = False
         # Lights set one by one: what the device does, and what it shows
-        self.preset, self.drawing_reply = 0x25, (0x66, 0x00)
+        self.preset, self.drawing_reply = 0x25, (0x66, 0x01)
         self.inits = 0
         self.paints: list[bytes] = []
         self.leds: list[tuple[int, ...] | None] = [None] * 157

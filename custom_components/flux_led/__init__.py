@@ -214,6 +214,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: FluxLedConfigEntry) -> N
     coordinator = FluxLedUpdateCoordinator(hass, device, entry)
     if coordinator.extended_effects:
         await coordinator.extended_effects.async_load()
+        entry.async_on_unload(
+            async_dispatcher_connect(
+                hass, signal, coordinator.extended_effects.async_state_changed
+            )
+        )
     entry.runtime_data = coordinator
     platforms = PLATFORMS_BY_TYPE[device.device_type]
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
