@@ -1,0 +1,210 @@
+set_custom_effect:
+  target:
+    entity:
+      integration: flux_led
+      domain: light
+  fields:
+    colors:
+      example: |
+        - [255,0,0]
+        - [0,255,0]
+        - [0,0,255]
+      required: true
+      selector:
+        object:
+    speed_pct:
+      example: 80
+      default: 50
+      required: false
+      selector:
+        number:
+          min: 1
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    transition:
+      example: "jump"
+      default: "gradual"
+      required: false
+      selector:
+        select:
+          options:
+            - "gradual"
+            - "jump"
+            - "strobe"
+set_extended_effect:
+  target:
+    entity:
+      integration: flux_led
+      domain: light
+  fields:
+    effect:
+      example: "Wave"
+      required: true
+      selector:
+        select:
+          options:
+            - "Wave"
+            - "Meteor"
+            - "Streamer"
+            - "Building Blocks"
+            - "Flowing Water"
+            - "Chase"
+            - "Horse Racing"
+            - "Cycle"
+            - "Breathe"
+            - "Jump"
+            - "Strobe"
+            - "Twinkling Stars"
+            - "Stars Wink"
+            - "Warning"
+            - "Collision"
+            - "Fireworks"
+            - "Comet"
+            - "Gradient Meteor"
+            - "Volcano"
+            - "Superluminal"
+            - "Rainbow Bridge"
+            - "Gradient Overlay"
+            - "Static Gradient"
+            - "Static Fill"
+    colors:
+      example: |
+        - [255,0,0]
+        - [0,255,0]
+      required: true
+      selector:
+        object:
+    speed_pct:
+      example: 40
+      required: false
+      default: 50
+      selector:
+        number:
+          min: 0
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    density:
+      example: 50
+      required: false
+      default: 50
+      selector:
+        number:
+          min: 0
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    direction:
+      example: "left_to_right"
+      default: "left_to_right"
+      required: false
+      selector:
+        select:
+          options:
+            - "left_to_right"
+            - "right_to_left"
+    option:
+      example: 0
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          step: 1
+          max: 2
+    brightness:
+      example: 255
+      required: false
+      selector:
+        number:
+          min: 1
+          step: 1
+          max: 255
+set_zones:
+  target:
+    entity:
+      integration: flux_led
+      domain: light
+  fields:
+    colors:
+      example: |
+        - [255,0,0]
+        - [0,255,0]
+        - [0,0,255]
+        - [255,255,255]
+      required: true
+      selector:
+        object:
+    speed_pct:
+      example: 80
+      default: 50
+      required: false
+      selector:
+        number:
+          min: 1
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    effect:
+      example: "running_water"
+      default: "static"
+      required: false
+      selector:
+        select:
+          options:
+            - "static"
+            - "running_water"
+            - "strobe"
+            - "jump"
+            - "breathing"
+set_music_mode:
+  target:
+    entity:
+      integration: flux_led
+      domain: light
+  fields:
+    sensitivity:
+      example: 80
+      default: 100
+      required: false
+      selector:
+        number:
+          min: 1
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    brightness:
+      example: 80
+      default: 100
+      required: false
+      selector:
+        number:
+          min: 1
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    light_screen:
+      default: false
+      required: false
+      selector:
+        boolean:
+    effect:
+      example: 1
+      default: 1
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 1
+          max: 16
+    foreground_color:
+      example: "[255, 100, 100]"
+      required: false
+      selector:
+        color_rgb:
+    background_color:
+      example: "[255, 100, 100]"
+      required: false
+      selector:
+        color_rgb:

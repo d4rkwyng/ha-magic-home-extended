@@ -1,0 +1,210 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "Enheten \u00e4r redan konfigurerad",
+            "no_devices_found": "Inga enheter hittades i n\u00e4tverket",
+            "unique_id_mismatch": "Se till att du konfigurerar om samma enhet."
+        },
+        "error": {
+            "cannot_connect": "Det gick inte att ansluta"
+        },
+        "flow_title": "{model} {id} ({ipaddr})",
+        "step": {
+            "discovery_confirm": {
+                "description": "Vill du konfigurera {model} {id} ({ipaddr})?"
+            },
+            "pick_device": {
+                "data": {
+                    "device": "Enhet"
+                }
+            },
+            "reconfigure": {
+                "data": {
+                    "host": "V\u00e4rd"
+                },
+                "data_description": {
+                    "host": "V\u00e4rdnamnet eller IP-adressen f\u00f6r din Magic Home-enhet."
+                }
+            },
+            "user": {
+                "data": {
+                    "host": "V\u00e4rd"
+                },
+                "description": "Om du l\u00e4mnar v\u00e4rdadressen tom anv\u00e4nds automatisk uppt\u00e4ckt f\u00f6r att hitta enheter."
+            }
+        }
+    },
+    "entity": {
+        "button": {
+            "unpair_remotes": {
+                "name": "Ta bort parkoppling f\u00f6r fj\u00e4rrkontroller"
+            }
+        },
+        "light": {
+            "light": {
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "blue_fade": "Bl\u00e5 toning",
+                            "blue_strobe": "Bl\u00e5tt stroboskop",
+                            "colorjump": "F\u00e4rghopp",
+                            "colorloop": "F\u00e4rgslinga",
+                            "colorstrobe": "F\u00e4rgstroboskop",
+                            "custom": "Anpassad",
+                            "cyan_fade": "Cyan toning",
+                            "cyan_strobe": "Cyanf\u00e4rgat stroboskop",
+                            "cycle_rgb": "RGB-cykel",
+                            "cycle_seven_colors": "V\u00e4xla mellan sju f\u00e4rger",
+                            "gb_cross_fade": "\u00d6vertoning mellan gr\u00f6nt och bl\u00e5tt",
+                            "green_fade": "Gr\u00f6n toning",
+                            "green_strobe": "Gr\u00f6nt stroboskop",
+                            "music": "Musik",
+                            "purple_fade": "Lila toning",
+                            "purple_strobe": "Lila stroboskop",
+                            "random": "Slumpm\u00e4ssig",
+                            "rb_cross_fade": "\u00d6vertoning mellan r\u00f6tt och bl\u00e5tt",
+                            "red_fade": "R\u00f6d toning",
+                            "red_strobe": "R\u00f6tt stroboskop",
+                            "rg_cross_fade": "\u00d6vertoning mellan r\u00f6tt och gr\u00f6nt",
+                            "rgb_cross_fade": "\u00d6vertoning mellan RGB-f\u00e4rger",
+                            "white_fade": "Vit toning",
+                            "white_strobe": "Vitt stroboskop",
+                            "yellow_fade": "Gul toning",
+                            "yellow_strobe": "Gult stroboskop"
+                        }
+                    }
+                }
+            }
+        },
+        "number": {
+            "effect_speed": {
+                "name": "Effekthastighet"
+            },
+            "music_pixels_per_segment": {
+                "name": "Musikpixlar per segment"
+            },
+            "music_segments": {
+                "name": "Musiksegment"
+            },
+            "pixels_per_segment": {
+                "name": "Pixlar per segment"
+            },
+            "segments": {
+                "name": "Segment"
+            }
+        },
+        "select": {
+            "ic_type": {
+                "name": "IC-typ"
+            },
+            "operating_mode": {
+                "name": "Driftl\u00e4ge"
+            },
+            "power_restored": {
+                "name": "Str\u00f6mmen \u00e5terst\u00e4lld"
+            },
+            "remote_config": {
+                "name": "Fj\u00e4rrkontrollskonfiguration"
+            },
+            "white_channel": {
+                "name": "Vit kanal"
+            },
+            "wiring": {
+                "name": "Kabeldragning"
+            }
+        },
+        "sensor": {
+            "paired_remotes": {
+                "name": "Parkopplade fj\u00e4rrkontroller"
+            }
+        },
+        "switch": {
+            "music": {
+                "name": "Musik"
+            },
+            "remote_access": {
+                "name": "Fj\u00e4rr\u00e5tkomst"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "data": {
+                    "custom_effect_colors": "Anpassad effekt: lista med 1 till 16 [R,G,B]-f\u00e4rger. Exempel: [255,0,255],[60,128,0]",
+                    "custom_effect_speed_pct": "Anpassad effekt: Hastighet i procent f\u00f6r effekterna som byter f\u00e4rg.",
+                    "custom_effect_transition": "Anpassad effekt: Typ av \u00f6verg\u00e5ng mellan f\u00e4rgerna.",
+                    "mode": "Det valda l\u00e4get f\u00f6r ljusstyrka."
+                }
+            }
+        }
+    },
+    "services": {
+        "set_custom_effect": {
+            "description": "St\u00e4ller in en anpassad ljuseffekt.",
+            "fields": {
+                "colors": {
+                    "description": "Lista \u00f6ver f\u00e4rger f\u00f6r den anpassade effekten (RGB) (max 16 f\u00e4rger).",
+                    "name": "F\u00e4rger"
+                },
+                "speed_pct": {
+                    "description": "Effektens hastighet i % (0\u2013100, standardv\u00e4rde 50).",
+                    "name": "Hastighet"
+                },
+                "transition": {
+                    "description": "Typ av \u00f6verg\u00e5ng f\u00f6r ljuseffekten.",
+                    "name": "\u00d6verg\u00e5ngstyp"
+                }
+            },
+            "name": "St\u00e4ll in anpassad ljuseffekt"
+        },
+        "set_music_mode": {
+            "description": "Konfigurerar musikl\u00e4ge p\u00e5 RGB-kontroller med MIC (0x08), Addressable v2-enheter (0xA2) och Addressable v3-enheter (0xA3) som har en inbyggd mikrofon.",
+            "fields": {
+                "background_color": {
+                    "description": "Bakgrundens RGB-f\u00e4rg (endast adresserbara modeller).",
+                    "name": "Bakgrundsf\u00e4rg"
+                },
+                "brightness": {
+                    "description": "Ljusstyrka (0\u2013100).",
+                    "name": "Ljusstyrka"
+                },
+                "effect": {
+                    "description": "Effekt (1\u201316 p\u00e5 adresserbara modeller, 0\u20133 p\u00e5 RGB-med-MIC-modeller).",
+                    "name": "Effekt"
+                },
+                "foreground_color": {
+                    "description": "F\u00f6rgrundens RGB-f\u00e4rg.",
+                    "name": "F\u00f6rgrundsf\u00e4rg"
+                },
+                "light_screen": {
+                    "description": "Ljussk\u00e4rmsl\u00e4ge f\u00f6r tv\u00e5dimensionella pixlar (endast adresserbara modeller).",
+                    "name": "Ljussk\u00e4rm"
+                },
+                "sensitivity": {
+                    "description": "Mikrofonens k\u00e4nslighet (0\u2013100).",
+                    "name": "K\u00e4nslighet"
+                }
+            },
+            "name": "St\u00e4ll in musikl\u00e4ge"
+        },
+        "set_zones": {
+            "description": "St\u00e4ller in LED-stripzoner f\u00f6r adresserbara v3-styrenheter (0xA3).",
+            "fields": {
+                "colors": {
+                    "description": "Lista \u00f6ver f\u00e4rger f\u00f6r varje zon (RGB). L\u00e4ngden p\u00e5 varje zon \u00e4r antalet pixlar per segment dividerat med antalet f\u00e4rger. (H\u00f6gst 2 048 f\u00e4rger.)",
+                    "name": "F\u00e4rger"
+                },
+                "effect": {
+                    "description": "Effekt.",
+                    "name": "Effekt"
+                },
+                "speed_pct": {
+                    "description": "Effektens hastighet i % (0\u2013100, standardv\u00e4rde 50).",
+                    "name": "Hastighet"
+                }
+            },
+            "name": "St\u00e4ll in zoner"
+        }
+    }
+}

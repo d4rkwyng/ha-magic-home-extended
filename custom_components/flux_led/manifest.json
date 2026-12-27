@@ -1,0 +1,74 @@
+{
+  "domain": "flux_led",
+  "name": "Magic Home (extended protocol)",
+  "categories": [
+    "lighting.led_strips_controllers",
+    "lighting.bulbs_lamps"
+  ],
+  "codeowners": [
+    "@d4rkwyng"
+  ],
+  "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
+  "dependencies": [
+    "network"
+  ],
+  "dhcp": [
+    {
+      "registered_devices": true
+    },
+    {
+      "hostname": "[ba][lk]*",
+      "macaddress": "18B905*"
+    },
+    {
+      "hostname": "[ba][lk]*",
+      "macaddress": "249494*"
+    },
+    {
+      "hostname": "[ba][lk]*",
+      "macaddress": "7CB94C*"
+    },
+    {
+      "hostname": "[hba][flk]*",
+      "macaddress": "ACCF23*"
+    },
+    {
+      "hostname": "[ba][lk]*",
+      "macaddress": "B4E842*"
+    },
+    {
+      "hostname": "[hba][flk]*",
+      "macaddress": "F0FE6B*"
+    },
+    {
+      "hostname": "lwip*",
+      "macaddress": "8CCE4E*"
+    },
+    {
+      "hostname": "hf-lpb100-zj*"
+    },
+    {
+      "hostname": "zengge_[0-9a-f][0-9a-f]_*"
+    },
+    {
+      "hostname": "zengge"
+    },
+    {
+      "hostname": "sta*",
+      "macaddress": "C82E47*"
+    }
+  ],
+  "documentation": "https://github.com/d4rkwyng/ha-magic-home-extended",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/d4rkwyng/ha-magic-home-extended/issues",
+  "loggers": [
+    "custom_components.flux_led"
+  ],
+  "requirements": [
+    "webcolors>=24.11.1"
+  ],
+  "version": "0.9.0"
+}

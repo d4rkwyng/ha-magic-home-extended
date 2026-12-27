@@ -1,0 +1,210 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "Apparaat is al geconfigureerd",
+            "no_devices_found": "Geen apparaten gevonden op het netwerk",
+            "unique_id_mismatch": "Zorg ervoor dat je hetzelfde apparaat opnieuw configureert."
+        },
+        "error": {
+            "cannot_connect": "Kan geen verbinding maken"
+        },
+        "flow_title": "{model} {id} ({ipaddr})",
+        "step": {
+            "discovery_confirm": {
+                "description": "Wil je {model} {id} ({ipaddr}) instellen?"
+            },
+            "pick_device": {
+                "data": {
+                    "device": "Apparaat"
+                }
+            },
+            "reconfigure": {
+                "data": {
+                    "host": "Host"
+                },
+                "data_description": {
+                    "host": "De hostnaam of het IP-adres van je Magic Home-apparaat."
+                }
+            },
+            "user": {
+                "data": {
+                    "host": "Host"
+                },
+                "description": "Als je de host leeg laat, wordt detectie gebruikt om apparaten te vinden."
+            }
+        }
+    },
+    "entity": {
+        "button": {
+            "unpair_remotes": {
+                "name": "Afstandsbedieningen ontkoppelen"
+            }
+        },
+        "light": {
+            "light": {
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "blue_fade": "Blauw vervagen",
+                            "blue_strobe": "Blauw stroboscoop",
+                            "colorjump": "Kleursprong",
+                            "colorloop": "Kleurenlus",
+                            "colorstrobe": "Kleurenstroboscoop",
+                            "custom": "Aangepast",
+                            "cyan_fade": "Cyaan vervagen",
+                            "cyan_strobe": "Cyaan stroboscoop",
+                            "cycle_rgb": "RGB-cyclus",
+                            "cycle_seven_colors": "Zeven kleuren-cyclus",
+                            "gb_cross_fade": "Groen/blauw overvloeien",
+                            "green_fade": "Groen vervagen",
+                            "green_strobe": "Groen stroboscoop",
+                            "music": "Muziek",
+                            "purple_fade": "Paars vervagen",
+                            "purple_strobe": "Paars stroboscoop",
+                            "random": "Willekeurig",
+                            "rb_cross_fade": "Rood/blauw overvloeien",
+                            "red_fade": "Rood vervagen",
+                            "red_strobe": "Rood stroboscoop",
+                            "rg_cross_fade": "Rood/groen overvloeien",
+                            "rgb_cross_fade": "RGB overvloeien",
+                            "white_fade": "Wit vervagen",
+                            "white_strobe": "Wit stroboscoop",
+                            "yellow_fade": "Geel vervagen",
+                            "yellow_strobe": "Geel stroboscoop"
+                        }
+                    }
+                }
+            }
+        },
+        "number": {
+            "effect_speed": {
+                "name": "Snelheid van het effect"
+            },
+            "music_pixels_per_segment": {
+                "name": "Muziekpixels per segment"
+            },
+            "music_segments": {
+                "name": "Muzieksegmenten"
+            },
+            "pixels_per_segment": {
+                "name": "Pixels per segment"
+            },
+            "segments": {
+                "name": "Segmenten"
+            }
+        },
+        "select": {
+            "ic_type": {
+                "name": "IC-type"
+            },
+            "operating_mode": {
+                "name": "Bedrijfsmodus"
+            },
+            "power_restored": {
+                "name": "Na stroomuitval"
+            },
+            "remote_config": {
+                "name": "Externe configuratie"
+            },
+            "white_channel": {
+                "name": "Witkanaal"
+            },
+            "wiring": {
+                "name": "Bedrading"
+            }
+        },
+        "sensor": {
+            "paired_remotes": {
+                "name": "Gekoppelde afstandsbedieningen"
+            }
+        },
+        "switch": {
+            "music": {
+                "name": "Muziek"
+            },
+            "remote_access": {
+                "name": "Toegang op afstand"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "data": {
+                    "custom_effect_colors": "Aangepast effect: Lijst van 1 tot 16 [R,G,B] kleuren. Voorbeeld: [255,0,255],[60,128,0]",
+                    "custom_effect_speed_pct": "Aangepast effect: snelheid in procenten voor het effect dat van kleur verandert.",
+                    "custom_effect_transition": "Aangepast effect: Type overgang tussen de kleuren.",
+                    "mode": "De gekozen helderheidsstand."
+                }
+            }
+        }
+    },
+    "services": {
+        "set_custom_effect": {
+            "description": "Stelt een aangepast lichteffect in.",
+            "fields": {
+                "colors": {
+                    "description": "Lijst met kleuren voor het aangepaste effect (RGB). (Max. 16 kleuren).",
+                    "name": "Kleuren"
+                },
+                "speed_pct": {
+                    "description": "De snelheid van het effect in % (0-100, standaard 50).",
+                    "name": "Snelheid"
+                },
+                "transition": {
+                    "description": "Overgang van het effect.",
+                    "name": "Overgang"
+                }
+            },
+            "name": "Aangepast effect instellen"
+        },
+        "set_music_mode": {
+            "description": "Configureert de muziekmodus op Controller RGB with MIC (0x08)-, Addressable v2 (0xA2)- en Addressable v3 (0xA3)-apparaten met een ingebouwde microfoon.",
+            "fields": {
+                "background_color": {
+                    "description": "De RGB-achtergrondkleur (alleen Addressable-modellen).",
+                    "name": "Achtergrondkleur"
+                },
+                "brightness": {
+                    "description": "Helderheid van het licht (0-100).",
+                    "name": "Helderheid"
+                },
+                "effect": {
+                    "description": "Effect (1-16 op Addressable-modellen, 0-3 op RGB with MIC-modellen).",
+                    "name": "Effect"
+                },
+                "foreground_color": {
+                    "description": "De RGB-voorgrondkleur.",
+                    "name": "Voorgrondkleur"
+                },
+                "light_screen": {
+                    "description": "Lichtschermmodus voor tweedimensionale pixels (alleen Addressable-modellen).",
+                    "name": "Lichtscherm"
+                },
+                "sensitivity": {
+                    "description": "Gevoeligheid van de microfoon (0-100).",
+                    "name": "Gevoeligheid"
+                }
+            },
+            "name": "Muziekmodus instellen"
+        },
+        "set_zones": {
+            "description": "Stelt stripzones in voor Addressable v3-controllers (0xA3).",
+            "fields": {
+                "colors": {
+                    "description": "Lijst met kleuren voor elke zone (RGB). De lengte van elke zone is het aantal pixels per segment gedeeld door het aantal kleuren. (Max. 2048 kleuren).",
+                    "name": "Kleuren"
+                },
+                "effect": {
+                    "description": "Effect.",
+                    "name": "Effect"
+                },
+                "speed_pct": {
+                    "description": "De snelheid van het effect in % (0-100, standaard 50).",
+                    "name": "Snelheid"
+                }
+            },
+            "name": "Zones instellen"
+        }
+    }
+}

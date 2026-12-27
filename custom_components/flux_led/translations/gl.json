@@ -1,0 +1,210 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "O dispositivo xa est\u00e1 configurado",
+            "no_devices_found": "Non se atoparon dispositivos na rede",
+            "unique_id_mismatch": "Aseg\u00farate de reconfigurar o mesmo dispositivo."
+        },
+        "error": {
+            "cannot_connect": "Non se puido conectar"
+        },
+        "flow_title": "{model} {id} ({ipaddr})",
+        "step": {
+            "discovery_confirm": {
+                "description": "Queres configurar {model} {id} ({ipaddr})?"
+            },
+            "pick_device": {
+                "data": {
+                    "device": "Dispositivo"
+                }
+            },
+            "reconfigure": {
+                "data": {
+                    "host": "Servidor"
+                },
+                "data_description": {
+                    "host": "O nome do servidor ou o enderezo IP do teu dispositivo Magic Home."
+                }
+            },
+            "user": {
+                "data": {
+                    "host": "Host"
+                },
+                "description": "Se deixas o host baleiro, usarase o descubrimento para atopar dispositivos."
+            }
+        }
+    },
+    "entity": {
+        "button": {
+            "unpair_remotes": {
+                "name": "Desemparellar os mandos"
+            }
+        },
+        "light": {
+            "light": {
+                "state_attributes": {
+                    "effect": {
+                        "state": {
+                            "blue_fade": "Esvaecemento azul",
+                            "blue_strobe": "Estroboscopio azul",
+                            "colorjump": "Salto de cor",
+                            "colorloop": "Ciclo de cores",
+                            "colorstrobe": "Estroboscopio de cores",
+                            "custom": "Personalizado",
+                            "cyan_fade": "Esvaecemento cian",
+                            "cyan_strobe": "Estroboscopio cian",
+                            "cycle_rgb": "Ciclo RGB",
+                            "cycle_seven_colors": "Ciclo de sete cores",
+                            "gb_cross_fade": "Esvaecemento cruzado verde/azul",
+                            "green_fade": "Esvaecemento verde",
+                            "green_strobe": "Estroboscopio verde",
+                            "music": "M\u00fasica",
+                            "purple_fade": "Esvaecemento morado",
+                            "purple_strobe": "Estroboscopio morado",
+                            "random": "Aleatorio",
+                            "rb_cross_fade": "Esvaecemento cruzado vermello/azul",
+                            "red_fade": "Esvaecemento vermello",
+                            "red_strobe": "Estroboscopio vermello",
+                            "rg_cross_fade": "Esvaecemento cruzado vermello/verde",
+                            "rgb_cross_fade": "Esvaecemento cruzado RGB",
+                            "white_fade": "Esvaecemento branco",
+                            "white_strobe": "Estroboscopio branco",
+                            "yellow_fade": "Esvaecemento amarelo",
+                            "yellow_strobe": "Estroboscopio amarelo"
+                        }
+                    }
+                }
+            }
+        },
+        "number": {
+            "effect_speed": {
+                "name": "Velocidade do efecto"
+            },
+            "music_pixels_per_segment": {
+                "name": "P\u00edxeles de m\u00fasica por segmento"
+            },
+            "music_segments": {
+                "name": "Segmentos de m\u00fasica"
+            },
+            "pixels_per_segment": {
+                "name": "P\u00edxeles por segmento"
+            },
+            "segments": {
+                "name": "Segmentos"
+            }
+        },
+        "select": {
+            "ic_type": {
+                "name": "Tipo de IC"
+            },
+            "operating_mode": {
+                "name": "Modo de funcionamento"
+            },
+            "power_restored": {
+                "name": "Restablecemento da alimentaci\u00f3n"
+            },
+            "remote_config": {
+                "name": "Configuraci\u00f3n do mando"
+            },
+            "white_channel": {
+                "name": "Canle branca"
+            },
+            "wiring": {
+                "name": "Cableado"
+            }
+        },
+        "sensor": {
+            "paired_remotes": {
+                "name": "Mandos emparellados"
+            }
+        },
+        "switch": {
+            "music": {
+                "name": "M\u00fasica"
+            },
+            "remote_access": {
+                "name": "Acceso remoto"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "data": {
+                    "custom_effect_colors": "Efecto personalizado: lista de 1 a 16 cores [R,G,B]. Exemplo: [255,0,255],[60,128,0]",
+                    "custom_effect_speed_pct": "Efecto personalizado: velocidade en porcentaxe para os efectos que cambian de cor.",
+                    "custom_effect_transition": "Efecto personalizado: tipo de transici\u00f3n entre as cores.",
+                    "mode": "O modo de brillo escollido."
+                }
+            }
+        }
+    },
+    "services": {
+        "set_custom_effect": {
+            "description": "Establece un efecto de luz personalizado.",
+            "fields": {
+                "colors": {
+                    "description": "Lista de cores para o efecto personalizado (RGB). (M\u00e1x. 16 cores).",
+                    "name": "Cores"
+                },
+                "speed_pct": {
+                    "description": "Velocidade do efecto en % (0-100, predeterminado 50).",
+                    "name": "Velocidade"
+                },
+                "transition": {
+                    "description": "Transici\u00f3n do efecto.",
+                    "name": "Transici\u00f3n"
+                }
+            },
+            "name": "Definir un efecto personalizado"
+        },
+        "set_music_mode": {
+            "description": "Configura o modo m\u00fasica nos dispositivos Controller RGB with MIC (0x08), Addressable v2 (0xA2) e Addressable v3 (0xA3) que te\u00f1en micr\u00f3fono integrado.",
+            "fields": {
+                "background_color": {
+                    "description": "A cor RGB de fondo (s\u00f3 modelos direccionables).",
+                    "name": "Cor de fondo"
+                },
+                "brightness": {
+                    "description": "Brillo da luz (0-100).",
+                    "name": "Brillo"
+                },
+                "effect": {
+                    "description": "Efecto (1-16 en modelos direccionables, 0-3 en modelos RGB con MIC).",
+                    "name": "Efecto"
+                },
+                "foreground_color": {
+                    "description": "A cor RGB do primeiro plano.",
+                    "name": "Cor de primeiro plano"
+                },
+                "light_screen": {
+                    "description": "Modo pantalla de luz para p\u00edxeles en 2 dimensi\u00f3ns (s\u00f3 modelos Addressable).",
+                    "name": "Pantalla de luz"
+                },
+                "sensitivity": {
+                    "description": "Sensibilidade do micr\u00f3fono (0-100).",
+                    "name": "Sensibilidade"
+                }
+            },
+            "name": "Definir o modo m\u00fasica"
+        },
+        "set_zones": {
+            "description": "Establece as zonas da tira para os controladores Addressable v3 (0xA3).",
+            "fields": {
+                "colors": {
+                    "description": "Lista de cores para cada zona (RGB). A lonxitude de cada zona \u00e9 o n\u00famero de p\u00edxeles por segmento dividido entre o n\u00famero de cores. (M\u00e1ximo 2048 cores).",
+                    "name": "Cores"
+                },
+                "effect": {
+                    "description": "Efecto.",
+                    "name": "Efecto"
+                },
+                "speed_pct": {
+                    "description": "Velocidade do efecto en % (0-100, predeterminado 50).",
+                    "name": "Velocidade"
+                }
+            },
+            "name": "Definir as zonas"
+        }
+    }
+}

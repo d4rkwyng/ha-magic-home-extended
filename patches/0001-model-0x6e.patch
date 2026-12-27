@@ -1,0 +1,176 @@
+diff --git a/flux_led/aiodevice.py b/flux_led/aiodevice.py
+index 6556e50..4885500 100644
+--- a/flux_led/aiodevice.py
++++ b/flux_led/aiodevice.py
+@@ -19,6 +19,7 @@ from .base_device import (
+     LEDENETDevice,
+ )
+ from .const import (
++    EXTENDED_GLOBAL_COLOR_MODE,
+     COLOR_MODE_CCT,
+     COLOR_MODE_DIM,
+     COLOR_MODE_RGB,
+@@ -405,6 +406,9 @@ class AIOWifiLedBulb(LEDENETDevice):
+     ) -> None:
+         """Process and send a levels change."""
+         self._set_transition_complete_time()
++        if getattr(self._protocol, "global_color_fill", False):
++            # Do not report the previous effect until the device reports back
++            updates = {**updates, "mode": EXTENDED_GLOBAL_COLOR_MODE}
+         if updates:
+             self._replace_raw_state(updates)
+         for idx, msg in enumerate(msgs):
+@@ -459,6 +463,14 @@ class AIOWifiLedBulb(LEDENETDevice):
+                 pattern_id, colors, speed, density, direction, option
+             )
+         )
++        # Report the new effect without waiting for the device to report back
++        self._replace_raw_state(
++            {
++                "preset_pattern": 0x25,
++                "mode": getattr(pattern_id, "value", pattern_id),
++                "speed": speed,
++            }
++        )
+ 
+     async def async_set_custom_segment_colors(
+         self,
+diff --git a/flux_led/base_device.py b/flux_led/base_device.py
+index b8000ef..677efd3 100644
+--- a/flux_led/base_device.py
++++ b/flux_led/base_device.py
+@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Any
+ 
+ from .const import (  # imported for back compat, remove once Home Assistant no longer uses
+     ADDRESSABLE_STATE_CHANGE_LATENCY,
++    EXTENDED_GLOBAL_COLOR_MODE,
++    EXTENDED_GLOBAL_COLOR_MODELS,
+     ATTR_MODEL,
+     ATTR_MODEL_DESCRIPTION,
+     ATTR_MODEL_INFO,
+@@ -701,7 +703,12 @@ class LEDENETDevice:
+         # Devices with extended custom effects use different pattern names
+         if self.supports_extended_custom_effects and pattern_code == 0x25:
+             assert self._protocol is not None
+-            if mode == 0x66 and not getattr(
++            if getattr(self._protocol, "global_color_fill", False):
++                # A plain color is reported as its own mode on these models, so
++                # STATIC_FILL (0x66) is a real scene picked by the user.
++                if mode == EXTENDED_GLOBAL_COLOR_MODE:
++                    return None
++            elif mode == 0x66 and not getattr(
+                 self._protocol, "uniform_segment_color_fill", True
+             ):
+                 # These devices set a plain color with the STATIC_FILL pattern,
+@@ -1330,6 +1337,11 @@ class LEDENETDevice:
+             # lands patchy (some segments colored, some white, some dark), so
+             # unknown models keep the parent's global E0 01 HSV command.
+             self._protocol.uniform_segment_color_fill = False
++            # 0x6E keeps reporting an old color after a STATIC_FILL paint. The
++            # global E0 01 command does update the reported color.
++            self._protocol.global_color_fill = (
++                self._model_num in EXTENDED_GLOBAL_COLOR_MODELS
++            )
+ 
+     def _set_protocol_from_msg(
+         self,
+diff --git a/flux_led/const.py b/flux_led/const.py
+index 3db23ae..8d7a76c 100755
+--- a/flux_led/const.py
++++ b/flux_led/const.py
+@@ -38,6 +38,12 @@ class MultiColorEffects(Enum):
+     BREATHING = 0x05
+ 
+ 
++# Extended models that are missing from models_db and set a plain color with the
++# global 0xE0 0x01 command, and the mode byte they then report.
++EXTENDED_GLOBAL_COLOR_MODELS = {0x6E}
++EXTENDED_GLOBAL_COLOR_MODE = 0x6E
++
++
+ class ExtendedCustomEffectPattern(Enum):
+     """Pattern IDs for extended custom effects (e.g., 0xB6 device)."""
+ 
+diff --git a/flux_led/protocol.py b/flux_led/protocol.py
+index be87ab5..f0209cb 100755
+--- a/flux_led/protocol.py
++++ b/flux_led/protocol.py
+@@ -1626,6 +1626,9 @@ class ProtocolLEDENETExtendedCustom(ProtocolLEDENET25Byte):
+     #: for models missing from models_db, whose segment layout is unknown.
+     uniform_segment_color_fill = True
+ 
++    #: Drive a solid color with the parent's global 0xE0 0x01 command instead.
++    global_color_fill = False
++
+     @property
+     def name(self) -> str:
+         """The name of the protocol."""
+@@ -1750,6 +1753,10 @@ class ProtocolLEDENETExtendedCustom(ProtocolLEDENET25Byte):
+         colored and others white or dark, and it leaves the strip in a
+         per-segment state that later global commands no longer fully repaint.
+         """
++        if self.global_color_fill:
++            return super().construct_levels_change(
++                persist, red, green, blue, warm_white, cool_white, write_mode
++            )
+         if not self.uniform_segment_color_fill:
+             return self._construct_static_fill_levels(
+                 red, green, blue, warm_white, cool_white
+diff --git a/tests/test_aio.py b/tests/test_aio.py
+index fb55fe0..624d4a1 100644
+--- a/tests/test_aio.py
++++ b/tests/test_aio.py
+@@ -6398,3 +6398,53 @@ async def test_named_effect_extended_custom_unmapped_mode(mock_aio_protocol, cap
+     with caplog.at_level(logging.DEBUG, logger="flux_led.base_device"):
+         assert light.effect == "unknown (0x30)"
+     assert "Unmapped extended custom effect mode" in caplog.text
++
++
++def _extended_0x6e(mode: int, power: int = 0x23, hsv: bytes = b"\x78\x64\x32") -> bytes:
++    """Build a state reply as captured from an AK001-ZJ21413 with model_num 0x6E."""
++    return (
++        b"\xea\x81\x01\x00\x6e\x0c"
++        + bytes((power, 0x25, mode, 0x32, 0xF0))
++        + hsv
++        + b"\xff\x00\x05\x00\x9d\xff\xff\xff\xff\x01\x00\x00\x03"
++    )
++
++
++async def _setup_0x6e(mock_aio_protocol, state: bytes) -> AIOWifiLedBulb:
++    light = AIOWifiLedBulb("192.168.1.166", timeout=0.01)
++    task = asyncio.create_task(light.async_setup(lambda *_: None))
++    await mock_aio_protocol()
++    light._aio_protocol.data_received(state)
++    await task
++    return light
++
++
++@pytest.mark.asyncio
++async def test_0x6e_solid_color_uses_global_command(mock_aio_protocol):
++    """0x6E keeps a stale color in its state after a STATIC_FILL paint.
++
++    The global 0xE0 0x01 command updates the reported color, so use it.
++    """
++    light = await _setup_0x6e(mock_aio_protocol, _extended_0x6e(0x66))
++    transport = light._aio_protocol.transport
++    transport.reset_mock()
++    await light.async_set_levels(0, 0, 255, brightness=128)
++    sent = b"".join(
++        bytes(c.args[0]) for c in transport.write.call_args_list
++    )
++    assert b"\xe0\x01\x00\xa1\x78\x64\x32" in sent
++    assert b"\xe1\x21" not in sent
++
++
++@pytest.mark.asyncio
++async def test_0x6e_modes(mock_aio_protocol):
++    """Mode 0x6E is a plain color; 0x66 is a real Static Fill scene."""
++    light = await _setup_0x6e(mock_aio_protocol, _extended_0x6e(0x6E))
++    assert light.color_modes == {COLOR_MODE_RGB}
++    assert light.effect is None
++    assert light.rgb == (0, 0, 127)
++    assert light.brightness == 127
++    light._aio_protocol.data_received(_extended_0x6e(0x0F))
++    assert light.effect == "Collision"
++    light._aio_protocol.data_received(_extended_0x6e(0x66))
++    assert light.effect == "Static Fill"
