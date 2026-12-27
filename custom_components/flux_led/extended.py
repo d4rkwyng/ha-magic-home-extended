@@ -9,8 +9,10 @@ brightness change can send the same colors again.
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any, Final
 
 import probatio
@@ -48,6 +50,9 @@ STORAGE_VERSION: Final = 1
 _DRAWING_MODE: Final = 0x66
 _CONFIRM_DELAYS: Final = (0.3, 0.7, 1.5)
 _REPLY_TIMEOUT: Final = 3
+_MAX_SILENT: Final = 2
+# A state sent before the device started an effect can still arrive for a while
+_EFFECT_SETTLE_TIME: Final = 5
 
 MAX_COLORS: Final = 8
 DEFAULT_SPEED: Final = 50
@@ -102,6 +107,7 @@ class ExtendedEffects:
         self._hass = hass
         self._device = device
         self._last: ExtendedEffect | Drawing | None = None
+        self._effect_sent = 0.0
         # What to send depends on what is shown, so both are done under the lock
         self._lock = asyncio.Lock()
         self._store_lock = asyncio.Lock()
@@ -134,11 +140,19 @@ class ExtendedEffects:
 
     @callback
     def async_state_changed(self) -> None:
-        """Forget a drawing once the device shows something else.
+        """Forget an effect or a drawing once the device shows something else.
 
-        Otherwise a later drawing from the app would be taken for it.
+        Otherwise a later one from the app would be taken for it.
         """
-        if isinstance(self._last, Drawing) and not self.shows_drawing:
+        last = self._last
+        if isinstance(last, Drawing):
+            if not self.shows_drawing:
+                self._last = None
+        elif (
+            last
+            and self._device.effect != last.pattern
+            and time.monotonic() > self._effect_sent + _EFFECT_SETTLE_TIME
+        ):
             self._last = None
 
     @property
@@ -176,7 +190,9 @@ class ExtendedEffects:
         """Return the speed of what is shown now."""
         return current.speed if (current := self.current) else self._device.speed
 
-    async def async_start_named(self, name: str, brightness: int) -> None:
+    async def async_start_named(
+        self, name: str, get_brightness: Callable[[], int]
+    ) -> None:
         """Start a design, a preset, or a device effect with rainbow colors."""
 
         def _effect() -> ExtendedEffect | Drawing:
@@ -189,7 +205,7 @@ class ExtendedEffects:
                 )
             if not effect:
                 raise ServiceValidationError(f"Unknown effect: {name}")
-            return replace(effect, brightness=brightness)
+            return replace(effect, brightness=get_brightness())
 
         await self._async_start(_effect)
 
@@ -201,10 +217,11 @@ class ExtendedEffects:
         density: int,
         direction: str,
         option: int,
-        brightness: int,
+        get_brightness: Callable[[], int],
     ) -> None:
         """Start an effect of the device with the given colors."""
-        effect = ExtendedEffect(
+        effect = partial(
+            ExtendedEffect,
             name=pattern,
             pattern=pattern,
             colors=tuple(colors),
@@ -212,9 +229,8 @@ class ExtendedEffects:
             density=density,
             direction=DIRECTIONS[direction],
             option=option,
-            brightness=brightness,
         )
-        await self._async_start(lambda: effect)
+        await self._async_start(lambda: effect(brightness=get_brightness()))
 
     async def async_set_speed(self, speed: int) -> None:
         """Change the speed and keep the colors."""
@@ -239,12 +255,12 @@ class ExtendedEffects:
         self,
         items: Sequence[dict[str, Any]],
         keep_others: bool,
-        brightness: int,
+        get_brightness: Callable[[], int],
         settings: dict[str, Any],
     ) -> None:
         """Set lights one by one. Settings left out keep their value."""
         await self._async_start(
-            lambda: self._painted(items, keep_others, brightness, settings)
+            lambda: self._painted(items, keep_others, get_brightness(), settings)
         )
 
     def _painted(
@@ -340,8 +356,11 @@ class ExtendedEffects:
                 elif effect:
                     await self._async_start_effect(effect)
                 elif send_other:
-                    self._last = None
-                    await send_other()
+                    # Forgotten last, because the brightness may be taken from it
+                    try:
+                        await send_other()
+                    finally:
+                        self._last = None
             finally:
                 self._update_entities()
 
@@ -367,10 +386,14 @@ class ExtendedEffects:
             enter_mode=enter_mode,
         )
         state = None
+        silent = 0
         for delay in _CONFIRM_DELAYS:
             await asyncio.sleep(delay)
             reply = await self._device.async_request_extended_state(_REPLY_TIMEOUT)
             state = reply or state
+            silent += not reply
+            if silent == _MAX_SILENT:
+                break
             if reply and reply[7] == _DRAWING_MODE:
                 self._device.set_reported_mode(reply[7], reply[8])
                 self._last = drawing
@@ -402,6 +425,7 @@ class ExtendedEffects:
             option=effect.option,
         )
         self._last = effect
+        self._effect_sent = time.monotonic()
 
     def _require_known(self) -> ExtendedEffect | Drawing:
         """Return what is shown now, or fail if its colors are not known."""

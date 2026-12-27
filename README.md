@@ -5,7 +5,7 @@ A patched copy of Home Assistant's built-in **Magic Home** (`flux_led`) integrat
 > **Remove this once Home Assistant ships the fix.** It replaces the built-in integration, so it also misses later core updates. Follow [lightinglibs/flux_led#555](https://github.com/lightinglibs/flux_led/pull/555).
 
 ## What it adds
-- Controllers with an unknown model number that answer only with the extended status format. Made for module `AK001-ZJ21413` with model number `0x6E`, firmware 12. **0.10.0 is tested against a simulated controller.** On the real one, 0.9.0 loads and reads the state, and color, brightness and effects were tried with earlier builds of the library. Single lights have not been tried on a real controller yet.
+- Controllers with an unknown model number that answer only with the extended status format. Made for module `AK001-ZJ21413` with model number `0x6E`, firmware 12. **0.10.0 is tested against a simulated controller.** On the real one, 0.9.0 loads and reads the state, and color, brightness and effects were tried with earlier builds of the library. Single lights have not been set on a real controller from here yet. While the vendor app was setting them, one was seen to report the mode that this package looks for.
 - On and off, color, brightness, and 24 built-in effects with their speed.
 - Holiday presets in the effect list: New Year, Valentine's Day, St. Patrick's Day, Independence Day, Halloween, Thanksgiving and Christmas. The colors and effects are our own choice, not copies of the vendor app's presets.
 - The action `flux_led.set_extended_effect`: any built-in effect with one to eight colors of your own.

@@ -259,6 +259,59 @@ async def test_old_drawing_is_forgotten(
 
 
 @pytest.mark.usefixtures("light")
+async def test_brightness_is_kept(
+    hass: HomeAssistant, controller: FakeController
+) -> None:
+    """Without a brightness, the one that is shown then is used."""
+    await _on(hass, effect="Christmas", brightness=128)
+    await _on(hass, rgb_color=[0, 0, 255])
+    assert controller.hsv == bytes((120, 100, 50))
+    lights = [{"lights": 1, "colors": "red"}]
+    await _set(hass, *lights)
+    await asyncio.gather(
+        _on(hass, brightness=128),
+        hass.services.async_call(
+            DOMAIN,
+            "set_lights",
+            {"entity_id": LIGHT, "lights": lights, "keep_others": True},
+            blocking=True,
+        ),
+    )
+    assert controller.leds[0] == (0, 100, 50)
+    await _on(hass, brightness=255)
+    await asyncio.gather(_on(hass, brightness=128), _on(hass, effect="Halloween"))
+    assert _attributes(hass)["brightness"] == 128
+
+
+@pytest.mark.usefixtures("light")
+async def test_old_effect_is_forgotten(
+    hass: HomeAssistant, controller: FakeController
+) -> None:
+    """The same effect from the app, with other colors, is not the preset."""
+    with patch("custom_components.flux_led.extended._EFFECT_SETTLE_TIME", -1):
+        await _on(hass, effect="Christmas")
+        assert _attributes(hass)["effect"] == "Christmas"
+        await _app_starts_the_same(controller)
+    assert _attributes(hass)["effect"] == "Wave"
+    with pytest.raises(HomeAssistantError, match="colors are not known"):
+        await _on(hass, brightness=50)
+
+    # Right after the start, an old state says nothing
+    await _on(hass, effect="Christmas")
+    await _app_starts_the_same(controller)
+    assert _attributes(hass)["effect"] == "Christmas"
+
+
+async def _app_starts_the_same(controller: FakeController) -> None:
+    """Report a plain color, and then the effect from before."""
+    wave, speed = controller.mode, controller.speed
+    controller.mode = 0x6E
+    controller.protocol.data_received(controller.state())
+    controller.mode, controller.speed = wave, speed
+    controller.protocol.data_received(controller.state())
+
+
+@pytest.mark.usefixtures("light")
 async def test_interrupted(hass: HomeAssistant, controller: FakeController) -> None:
     """A drawing that was not confirmed is not taken for what is shown."""
     await _set(hass, {"lights": "all", "colors": "red"})

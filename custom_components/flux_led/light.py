@@ -206,10 +206,14 @@ class FluxLight(
                 return
 
         if MODE_ATTRS.intersection(kwargs):
-            if self.extended and kwargs.get(ATTR_EFFECT, EFFECT_RANDOM) in (
-                None,
-                EFFECT_RANDOM,
-            ):
+            if self.extended:
+                # Runs once earlier changes are done, so the brightness is right
+                effect = kwargs.get(ATTR_EFFECT)
+                if effect and effect != EFFECT_RANDOM:
+                    await self.extended.async_start_named(
+                        effect, lambda: self._async_brightness(**kwargs)
+                    )
+                    return
                 await self.extended.async_send_color(
                     lambda: self._async_set_mode(**kwargs)
                 )
@@ -223,9 +227,6 @@ class FluxLight(
 
     async def _async_set_effect(self, effect: str, brightness: int) -> None:
         """Set an effect."""
-        if self.extended and effect != EFFECT_RANDOM:
-            await self.extended.async_start_named(effect, brightness)
-            return
         # Custom effect
         if effect == EFFECT_CUSTOM:
             if self._custom_effect_colors:
@@ -332,7 +333,7 @@ class FluxLight(
             density,
             direction,
             option,
-            self._async_brightness() if brightness is None else brightness,
+            lambda: self._async_brightness(**{ATTR_BRIGHTNESS: brightness}),
         )
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
@@ -359,7 +360,7 @@ class FluxLight(
         await self.extended.async_set_lights(
             lights,
             keep_others,
-            self._async_brightness() if brightness is None else brightness,
+            lambda: self._async_brightness(**{ATTR_BRIGHTNESS: brightness}),
             {key: value for key, value in settings.items() if value is not None},
         )
 

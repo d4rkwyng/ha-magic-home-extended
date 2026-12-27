@@ -546,9 +546,9 @@ class AIOWifiLedBulb(LEDENETDevice):
         """
         future: asyncio.Future[Any] = self.loop.create_future()
         self._state_futures.append(future)
-        await self._async_send_state_query()
         try:
             async with asyncio_timeout(timeout):
+                await self._async_send_state_query()
                 await future
         except asyncio.TimeoutError:
             return None

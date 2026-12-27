@@ -211,6 +211,7 @@ class MagicHomePainter extends HTMLElement {
   /* Data */
 
   async _load() {
+    const loaded = this._loaded;
     const entity = this._config.entity;
     clearTimeout(this._retry);
     this._failed = false;
@@ -218,10 +219,10 @@ class MagicHomePainter extends HTMLElement {
     try {
       data = await this._ws("get");
     } catch (err) {
-      if (entity === this._config.entity) this._fail(this._text(err));
+      if (loaded === this._loaded) this._fail(this._text(err));
       return;
     }
-    if (entity !== this._config.entity) return;
+    if (loaded !== this._loaded) return;
     if (!data.count) {
       this._fail("The controller did not report how many lights it has.");
       return;
@@ -270,7 +271,7 @@ class MagicHomePainter extends HTMLElement {
 
   /* An unsent drawing survives leaving the page. */
   get _draftKey() {
-    return `magic-home-painter:${this._config.entity}`;
+    return `magic-home-painter:${this._entity}`;
   }
 
   _readDraft() {
@@ -650,7 +651,8 @@ class MagicHomePainter extends HTMLElement {
 
   _send() {
     if (this._tooManyColors()) return;
-    const sent = this._snapshot();
+    const now = () => [this._snapshot(), this._brightness];
+    const sent = now();
     this._busy(
       "Sending…",
       () =>
@@ -670,7 +672,7 @@ class MagicHomePainter extends HTMLElement {
           false
         ),
       () =>
-        same(sent, this._snapshot())
+        same(sent, now())
           ? "Sent. The controller switched to individual lights."
           : "Sent. Your changes since then are not on the lights yet."
     );
