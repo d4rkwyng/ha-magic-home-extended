@@ -37,6 +37,7 @@ from .const import (
 )
 from .coordinator import FluxLedConfigEntry, FluxLedUpdateCoordinator
 from .entity import FluxOnOffEntity
+from .extended import DIRECTIONS
 from .util import (
     _effect_brightness,
     _flux_color_mode_to_hass,
@@ -126,9 +127,7 @@ class FluxLight(
         if custom_effect_colors:
             custom_effects.append(EFFECT_CUSTOM)
         self._attr_effect_list = [*self._device.effect_list, *custom_effects]
-        self._extended = coordinator.extended_effects
-        if self._extended:
-            self._attr_effect_list = self._extended.effect_list
+        self.extended = coordinator.extended_effects
         self._custom_effect_colors = custom_effect_colors
         self._custom_effect_speed_pct = custom_effect_speed_pct
         self._custom_effect_transition = custom_effect_transition
@@ -137,7 +136,7 @@ class FluxLight(
     @override
     def brightness(self) -> int:
         """Return the brightness of this light between 0..255."""
-        if self._extended and (current := self._extended.current):
+        if self.extended and (current := self.extended.current):
             return current.brightness
         return self._device.brightness
 
@@ -175,17 +174,25 @@ class FluxLight(
 
     @property
     @override
+    def effect_list(self) -> list[str] | None:
+        """Return the effects. Saved designs can be added at any time."""
+        if self.extended:
+            return self.extended.effect_list
+        return self._attr_effect_list
+
+    @property
+    @override
     def effect(self) -> str | None:
         """Return the current effect."""
-        if self._extended:
-            return self._extended.effect
+        if self.extended:
+            return self.extended.effect
         return self._device.effect
 
     @override
     async def _async_turn_on(self, **kwargs: Any) -> None:
         """Turn the specified or all lights on."""
         # Extended devices are not known to turn on by themselves for a color
-        if self._device.requires_turn_on or self._extended or not kwargs:
+        if self._device.requires_turn_on or self.extended or not kwargs:
             if not self.is_on:
                 await self._device.async_turn_on()
             if not kwargs:
@@ -194,15 +201,15 @@ class FluxLight(
         if MODE_ATTRS.intersection(kwargs):
             await self._async_set_mode(**kwargs)
             return
-        if self._extended and self._extended.effect and ATTR_BRIGHTNESS in kwargs:
-            await self._extended.async_set_brightness(self._async_brightness(**kwargs))
+        if self.extended and self.extended.effect and ATTR_BRIGHTNESS in kwargs:
+            await self.extended.async_set_brightness(self._async_brightness(**kwargs))
             return
         await self._device.async_set_brightness(self._async_brightness(**kwargs))
 
     async def _async_set_effect(self, effect: str, brightness: int) -> None:
         """Set an effect."""
-        if self._extended and effect != EFFECT_RANDOM:
-            await self._extended.async_start_named(effect, brightness)
+        if self.extended and effect != EFFECT_RANDOM:
+            await self.extended.async_start_named(effect, brightness)
             return
         # Custom effect
         if effect == EFFECT_CUSTOM:
@@ -280,7 +287,7 @@ class FluxLight(
         self, colors: list[tuple[int, int, int]], speed_pct: int, transition: str
     ) -> None:
         """Set a custom effect on the bulb."""
-        if self._extended:
+        if self.extended:
             raise ServiceValidationError(
                 "This device ignores set_custom_effect. Use set_extended_effect"
             )
@@ -301,9 +308,9 @@ class FluxLight(
         brightness: int | None = None,
     ) -> None:
         """Start an effect of an extended device with a list of colors."""
-        if not self._extended:
+        if not self.extended:
             raise ServiceValidationError("This device does not have extended effects")
-        await self._extended.async_start_custom(
+        await self.extended.async_start_custom(
             effect,
             colors,
             speed_pct,
@@ -314,6 +321,32 @@ class FluxLight(
         )
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
+
+    async def async_set_lights(
+        self,
+        lights: list[dict[str, Any]],
+        keep_others: bool,
+        brightness: int | None = None,
+        effect: str | None = None,
+        speed_pct: int | None = None,
+        density: int | None = None,
+        direction: str | None = None,
+    ) -> None:
+        """Set single lights of an extended device."""
+        if not self.extended:
+            raise ServiceValidationError("This device does not have individual lights")
+        settings = {
+            "effect": effect,
+            "speed": speed_pct,
+            "density": density,
+            "direction": DIRECTIONS[direction] if direction else None,
+        }
+        await self.extended.async_set_lights(
+            lights,
+            keep_others,
+            self._async_brightness() if brightness is None else brightness,
+            {key: value for key, value in settings.items() if value is not None},
+        )
 
     async def async_set_zones(
         self, colors: list[tuple[int, int, int]], speed_pct: int, effect: str

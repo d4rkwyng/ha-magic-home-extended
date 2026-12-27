@@ -92,12 +92,15 @@ class FluxSpeedNumber(
     @override
     def native_value(self) -> float:
         """Return the effect speed."""
+        if extended := self.coordinator.extended_effects:
+            return cast(float, extended.speed)
         return cast(float, self._device.speed)
 
     @override
     async def async_set_native_value(self, value: float) -> None:
         """Set the flux speed value."""
-        current_effect = self._device.effect
+        extended = self.coordinator.extended_effects
+        current_effect = extended.effect if extended else self._device.effect
         new_speed = int(value)
         if not current_effect:
             raise HomeAssistantError(
@@ -105,7 +108,7 @@ class FluxSpeedNumber(
             )
         if not self._device.speed_adjust_off and not self._device.is_on:
             raise HomeAssistantError("Speed can only be adjusted when the light is on")
-        if extended := self.coordinator.extended_effects:
+        if extended:
             await extended.async_set_speed(new_speed)
             await self.coordinator.async_request_refresh()
             return

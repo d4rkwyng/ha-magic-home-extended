@@ -121,6 +121,72 @@ set_extended_effect:
           min: 1
           step: 1
           max: 255
+set_lights:
+  target:
+    entity:
+      integration: flux_led
+      domain: light
+  fields:
+    lights:
+      example: |
+        - lights: "1-50"
+          colors: [red, green]
+        - lights: "51-60, 70"
+          colors: "#ff8000"
+      required: true
+      selector:
+        object:
+    keep_others:
+      default: false
+      required: false
+      selector:
+        boolean:
+    brightness:
+      example: 255
+      required: false
+      selector:
+        number:
+          min: 1
+          step: 1
+          max: 255
+    effect:
+      example: "static"
+      required: false
+      selector:
+        select:
+          options:
+            - "static"
+            - "flowing"
+            - "twinkling_stars"
+            - "twinkling_stars_2"
+            - "stars_wink"
+            - "accumulate"
+    speed_pct:
+      example: 50
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    density:
+      example: 80
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 1
+          max: 100
+          unit_of_measurement: "%"
+    direction:
+      example: "left_to_right"
+      required: false
+      selector:
+        select:
+          options:
+            - "left_to_right"
+            - "right_to_left"
 set_zones:
   target:
     entity:

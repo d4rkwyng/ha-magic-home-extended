@@ -101,6 +101,7 @@ class AIOWifiLedBulb(LEDENETDevice):
         self._remote_config_future: asyncio.Future[bool] = loop.create_future()
         self._device_config_setup = False
         self._power_state_lock = asyncio.Lock()
+        self._last_state_reply: bytes | None = None
         self._power_state_futures: list[asyncio.Future[bool]] = []
         self._state_futures: list[
             asyncio.Future[LEDENETRawState | LEDENETOriginalRawState]
@@ -408,7 +409,11 @@ class AIOWifiLedBulb(LEDENETDevice):
         self._set_transition_complete_time()
         if getattr(self._protocol, "global_color_fill", False):
             # Do not report the previous effect until the device reports back
-            updates = {**updates, "mode": EXTENDED_GLOBAL_COLOR_MODE}
+            updates = {
+                **updates,
+                "preset_pattern": 0x25,
+                "mode": EXTENDED_GLOBAL_COLOR_MODE,
+            }
         if updates:
             self._replace_raw_state(updates)
         for idx, msg in enumerate(msgs):
@@ -490,7 +495,7 @@ class AIOWifiLedBulb(LEDENETDevice):
 
     async def async_set_scribble(
         self,
-        leds: list[ScribbleLED],
+        leds: list[ScribbleLED | None],
         effect: ScribbleEffect | int = ScribbleEffect.STATIC,
         direction: ExtendedCustomEffectDirection | int = (
             ExtendedCustomEffectDirection.LEFT_TO_RIGHT
@@ -509,6 +514,8 @@ class AIOWifiLedBulb(LEDENETDevice):
         scribble-mode entry from another mode (E1 26 alone also works when
         already in scribble). E1 23 does NOT render -- all colors render through
         E1 26 (verified on hardware).
+
+        An entry of None in ``leds`` leaves that LED as it is.
 
         Only supported on devices using the extended protocol (e.g., 0xB6).
         """
@@ -530,6 +537,28 @@ class AIOWifiLedBulb(LEDENETDevice):
             await self._async_send_msg(self._generate_scribble_init(num_leds))
         for msg in paint_msgs:
             await self._async_send_msg(msg)
+
+    async def async_request_extended_state(self, timeout: float) -> bytes | None:
+        """Ask for the state and return the reply, or None if there is none.
+
+        The reply is the message as sent, without the values that are held back
+        in ``raw_state`` for a while after a command.
+        """
+        future: asyncio.Future[Any] = self.loop.create_future()
+        self._state_futures.append(future)
+        await self._async_send_state_query()
+        try:
+            async with asyncio_timeout(timeout):
+                await future
+        except asyncio.TimeoutError:
+            return None
+        # Depending on the protocol probe, the reply is filed under either name
+        assert self._last_state_reply is not None
+        return self._last_state_reply
+
+    def set_reported_mode(self, preset_pattern: int, mode: int) -> None:
+        """Use a mode from a reply at once, also if it is being held back."""
+        self._replace_raw_state({"preset_pattern": preset_pattern, "mode": mode})
 
     async def async_set_effect(
         self, effect: str, speed: int, brightness: int = 100
@@ -846,10 +875,12 @@ class AIOWifiLedBulb(LEDENETDevice):
 
         if self._protocol.is_valid_state_response(msg):
             self._last_message["state"] = msg
+            self._last_state_reply = msg
             self._async_process_state_response(msg)
             self._process_state_futures()
         elif self._protocol.is_valid_extended_state_response(msg):
             self._last_message["extended_state"] = msg
+            self._last_state_reply = msg
             # Devices like 0xB6 reply only with extended state, so the pending
             # protocol determination must be resolved here too.
             if (

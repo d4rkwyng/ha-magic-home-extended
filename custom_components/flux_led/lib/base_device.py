@@ -1567,7 +1567,7 @@ class LEDENETDevice:
 
     def _scribble_paint_groups(
         self,
-        leds: list[ScribbleLED],
+        leds: list[ScribbleLED | None],
         effect: ScribbleEffect | int,
         direction: int,
         density: int,
@@ -1581,6 +1581,8 @@ class LEDENETDevice:
         in first-appearance order; an off LED (rgb None, white None) is painted
         as color (0,0,0). The union of all group bitmaps covers exactly the N
         LEDs, so the result is deterministic regardless of prior device state.
+        The exception is an entry of None: no paint selects that LED, so the
+        device keeps what it already shows there.
         """
         if not leds:
             raise ValueError("leds must not be empty")
@@ -1610,6 +1612,8 @@ class LEDENETDevice:
             list[int],
         ] = {}
         for idx, led in enumerate(leds):
+            if led is None:
+                continue
             if led.rgb is not None and led.white is not None:
                 raise ValueError(f"LED {idx}: rgb and white are mutually exclusive")
             if led.rgb is not None:
@@ -1629,6 +1633,8 @@ class LEDENETDevice:
 
         messages: list[bytearray] = []
         for (rgb, white, blink_mode, _blink_speed), indices in groups.items():
+            first_led = leds[indices[0]]
+            assert first_led is not None
             # Off LEDs (rgb None and white None) paint as color (0,0,0).
             color: tuple[int, int, int] | None
             paint_white: int | None
@@ -1651,7 +1657,7 @@ class LEDENETDevice:
                     color=color,
                     white=paint_white,
                     blink_mode=blink_mode.value,
-                    blink_speed=leds[indices[0]].blink_speed,
+                    blink_speed=first_led.blink_speed,
                     led_indices=indices,
                     num_leds=num_leds,
                 )

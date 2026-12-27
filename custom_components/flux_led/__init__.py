@@ -46,6 +46,8 @@ from .discovery import (
     async_trigger_discovery,
     async_update_entry_from_discovery,
 )
+from .extended import design_store
+from .painter import async_setup_painter
 from .services import async_setup_services
 from .util import mac_matches_by_one
 
@@ -87,6 +89,7 @@ def async_wifi_bulb_for_host(
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the flux_led component."""
     async_setup_services(hass)
+    await async_setup_painter(hass)
     hass.data[FLUX_LED_DISCOVERY] = []
 
     @callback
@@ -209,6 +212,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: FluxLedConfigEntry) -> N
     await _async_migrate_unique_ids(hass, entry)
 
     coordinator = FluxLedUpdateCoordinator(hass, device, entry)
+    if coordinator.extended_effects:
+        await coordinator.extended_effects.async_load()
     entry.runtime_data = coordinator
     platforms = PLATFORMS_BY_TYPE[device.device_type]
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
@@ -249,3 +254,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: FluxLedConfigEntry) -> 
     # Make sure we probe the device again in case something has changed externally
     async_clear_discovery_cache(hass, entry.data[CONF_HOST])
     await device.async_stop()
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: FluxLedConfigEntry) -> None:
+    """Delete the saved designs of a removed device."""
+    await design_store(hass, entry.entry_id).async_remove()

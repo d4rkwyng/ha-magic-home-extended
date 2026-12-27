@@ -65,6 +65,9 @@
     },
     "set_extended_effect": {
       "service": "mdi:string-lights"
+    },
+    "set_lights": {
+      "service": "mdi:palette"
     }
   }
 }

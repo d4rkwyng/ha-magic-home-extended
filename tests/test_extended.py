@@ -37,6 +37,11 @@ class FakeController(asyncio.Transport):
         self.effects: list[bytes] = []
         self.colors: list[bytes] = []
         self.quiet = False
+        # Lights set one by one: what the device does, and what it shows
+        self.preset, self.drawing_reply = 0x25, (0x66, 0x00)
+        self.inits = 0
+        self.paints: list[bytes] = []
+        self.leds: list[tuple[int, ...] | None] = [None] * 157
         self.protocol: asyncio.Protocol
 
     def write(self, data: bytes) -> None:
@@ -49,21 +54,41 @@ class FakeController(asyncio.Transport):
             self.on = False
         elif inner[:2] == b"\xe0\x01":
             self.colors.append(inner)
-            self.mode, self.hsv = 0x6E, inner[4:7]
+            self.preset, self.mode, self.hsv = 0x25, 0x6E, inner[4:7]
         elif inner[:2] == b"\xe1\x21":
             self.effects.append(inner)
-            self.mode, self.speed = inner[4], inner[8]
+            self.preset, self.mode, self.speed = 0x25, inner[4], inner[8]
+        elif inner[:2] in (b"\xe1\x23", b"\xe1\x26"):
+            self._scribble(inner)
         elif inner[:1] != b"\x81":
             return
         if self.quiet:
             return
         asyncio.get_running_loop().call_soon(self.protocol.data_received, self.state())
 
+    def _scribble(self, inner: bytes) -> None:
+        """Handle the commands for single lights."""
+        if self.drawing_reply is None:
+            return
+        self.preset, self.mode = self.drawing_reply
+        if inner[1] == 0x23:
+            assert inner[8] == 157
+            assert len(inner) == 9 + 157 * 7
+            self.inits += 1
+            return
+        self.paints.append(inner)
+        assert len(inner) == 13 + 20
+        for index in range(157):
+            if inner[13 + index // 8] & (0x80 >> index % 8):
+                self.leds[index] = tuple(inner[7:10])
+
     def state(self) -> bytes:
         """Return the state reply."""
         return (
             b"\xea\x81\x01\x00\x6e\x0c"
-            + bytes((0x23 if self.on else 0x24, 0x25, self.mode, self.speed, 0xF0))
+            + bytes(
+                (0x23 if self.on else 0x24, self.preset, self.mode, self.speed, 0xF0)
+            )
             + self.hsv
             + b"\xff\x00\x05\x00\x9d\xff\xff\xff\xff\x01\x00\x00\x03"
         )
@@ -88,7 +113,11 @@ def controller() -> Generator[FakeController]:
     """Connect the library to a simulated controller."""
     device = FakeController()
 
+    connect = asyncio.base_events.BaseEventLoop.create_connection
+
     async def _connect(self, factory, *args, **kwargs):
+        if IP_ADDRESS not in args:
+            return await connect(self, factory, *args, **kwargs)
         device.protocol = factory()
         device.protocol.connection_made(device)
         return device, device.protocol
@@ -111,7 +140,8 @@ async def light(hass: HomeAssistant, controller: FakeController) -> MockConfigEn
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         yield entry
-        await hass.config_entries.async_unload(entry.entry_id)
+        if hass.config_entries.async_get_entry(entry.entry_id):
+            await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
 
 

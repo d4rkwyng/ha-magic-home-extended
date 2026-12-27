@@ -35,7 +35,7 @@ class FluxLedUpdateCoordinator(DataUpdateCoordinator[None]):
         self.title = entry.title
         self.force_next_update = False
         self.extended_effects = (
-            ExtendedEffects(device)
+            ExtendedEffects(hass, device, entry.entry_id)
             if device.supports_extended_custom_effects is True
             else None
         )

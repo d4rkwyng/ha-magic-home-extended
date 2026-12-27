@@ -11,6 +11,7 @@ from homeassistant.helpers import config_validation as cv, service
 from homeassistant.helpers.typing import VolDictType
 
 from .const import DOMAIN, TRANSITION_GRADUAL, TRANSITION_JUMP, TRANSITION_STROBE
+from .drawing import DRAWING_EFFECTS, LIGHTS_ITEM_SCHEMA
 from .extended import DEFAULT_DENSITY, DEFAULT_SPEED, DIRECTIONS, MAX_COLORS
 from .lib.pattern import EXTENDED_CUSTOM_EFFECT_NAME_ID
 
@@ -20,6 +21,7 @@ class FluxLedService(StrEnum):
 
     SET_CUSTOM_EFFECT = "set_custom_effect"
     SET_EXTENDED_EFFECT = "set_extended_effect"
+    SET_LIGHTS = "set_lights"
     SET_ZONES = "set_zones"
     SET_MUSIC_MODE = "set_music_mode"
 
@@ -34,6 +36,8 @@ class FluxLedServiceArgument(StrEnum):
     DIRECTION = "direction"
     OPTION = "option"
     EFFECT = "effect"
+    LIGHTS = "lights"
+    KEEP_OTHERS = "keep_others"
     SENSITIVITY = "sensitivity"
     BRIGHTNESS = "brightness"
     LIGHT_SCREEN = "light_screen"
@@ -90,6 +94,25 @@ SET_EXTENDED_EFFECT_DICT: VolDictType = {
     probatio.Optional(FluxLedServiceArgument.BRIGHTNESS): probatio.All(
         probatio.Coerce(int), probatio.Range(min=1, max=255)
     ),
+}
+SET_LIGHTS_DICT: VolDictType = {
+    probatio.Required(FluxLedServiceArgument.LIGHTS): probatio.All(
+        probatio.EnsureList(), probatio.Length(min=1), [LIGHTS_ITEM_SCHEMA]
+    ),
+    probatio.Optional(FluxLedServiceArgument.KEEP_OTHERS, default=False): cv.boolean,
+    probatio.Optional(FluxLedServiceArgument.BRIGHTNESS): probatio.All(
+        probatio.Coerce(int), probatio.Range(min=1, max=255)
+    ),
+    probatio.Optional(FluxLedServiceArgument.EFFECT): probatio.In(
+        list(DRAWING_EFFECTS)
+    ),
+    probatio.Optional(FluxLedServiceArgument.SPEED_PCT): probatio.All(
+        probatio.Coerce(int), probatio.Range(min=0, max=100)
+    ),
+    probatio.Optional(FluxLedServiceArgument.DENSITY): probatio.All(
+        probatio.Coerce(int), probatio.Range(min=0, max=100)
+    ),
+    probatio.Optional(FluxLedServiceArgument.DIRECTION): probatio.In(list(DIRECTIONS)),
 }
 SET_MUSIC_MODE_DICT: VolDictType = {
     probatio.Optional(FluxLedServiceArgument.SENSITIVITY, default=100): probatio.All(
@@ -151,6 +174,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
         entity_domain=LIGHT_DOMAIN,
         schema=SET_EXTENDED_EFFECT_DICT,
         func="async_set_extended_effect",
+    )
+
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        FluxLedService.SET_LIGHTS,
+        entity_domain=LIGHT_DOMAIN,
+        schema=SET_LIGHTS_DICT,
+        func="async_set_lights",
     )
 
     service.async_register_platform_entity_service(

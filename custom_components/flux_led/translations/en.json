@@ -158,6 +158,74 @@
       },
       "name": "Set custom effect"
     },
+    "set_extended_effect": {
+      "name": "Set extended effect",
+      "description": "Starts an effect with a list of colors on a device that uses the extended protocol.",
+      "fields": {
+        "effect": {
+          "name": "Effect",
+          "description": "The effect to start."
+        },
+        "colors": {
+          "name": "Colors",
+          "description": "One to eight RGB colors."
+        },
+        "speed_pct": {
+          "name": "Speed",
+          "description": "Effect speed."
+        },
+        "density": {
+          "name": "Density",
+          "description": "How closely the colors are packed. Not every effect uses it."
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "Direction of movement. Not every effect uses it."
+        },
+        "option": {
+          "name": "Option",
+          "description": "Variant of the effect. The meaning depends on the effect."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Brightness from 1 to 255. The current brightness is used if left out."
+        }
+      }
+    },
+    "set_lights": {
+      "name": "Set individual lights",
+      "description": "Sets the color of single lights on a device that uses the extended protocol. Lights that are not listed are turned off.",
+      "fields": {
+        "lights": {
+          "name": "Lights",
+          "description": "A list. Each item has lights (such as 5, 1-10, 1-99/2 or all, counted from 1) and colors (a name, #rrggbb, [r, g, b] or off). Several colors repeat along the lights. Optional: blink (slow or fast) and blink_speed. Later items win."
+        },
+        "keep_others": {
+          "name": "Keep other lights",
+          "description": "Leave the lights that are not listed as they are. Works only while lights are set one by one."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Brightness from 1 to 255. The current brightness is used if left out."
+        },
+        "effect": {
+          "name": "Effect",
+          "description": "Movement over all lights."
+        },
+        "speed_pct": {
+          "name": "Speed",
+          "description": "Speed of the effect."
+        },
+        "density": {
+          "name": "Density",
+          "description": "Density of the effect. Not every effect uses it."
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "Direction of movement. Not every effect uses it."
+        }
+      }
+    },
     "set_music_mode": {
       "description": "Configures music mode on Controller RGB with MIC (0x08), Addressable v2 (0xA2), and Addressable v3 (0xA3) devices that have a built-in microphone.",
       "fields": {
@@ -205,40 +273,6 @@
         }
       },
       "name": "Set zones"
-    },
-    "set_extended_effect": {
-      "name": "Set extended effect",
-      "description": "Starts an effect with a list of colors on a device that uses the extended protocol.",
-      "fields": {
-        "effect": {
-          "name": "Effect",
-          "description": "The effect to start."
-        },
-        "colors": {
-          "name": "Colors",
-          "description": "One to eight RGB colors."
-        },
-        "speed_pct": {
-          "name": "Speed",
-          "description": "Effect speed."
-        },
-        "density": {
-          "name": "Density",
-          "description": "How closely the colors are packed. Not every effect uses it."
-        },
-        "direction": {
-          "name": "Direction",
-          "description": "Direction of movement. Not every effect uses it."
-        },
-        "option": {
-          "name": "Option",
-          "description": "Variant of the effect. The meaning depends on the effect."
-        },
-        "brightness": {
-          "name": "Brightness",
-          "description": "Brightness from 1 to 255. The current brightness is used if left out."
-        }
-      }
     }
   }
 }
